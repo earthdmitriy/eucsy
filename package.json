@@ -1,0 +1,14 @@
+{
+  "name": "eucsy",
+  "version": "0.1.0",
+  "description": "2D physics-based electric unicycle (EUC) simulator for the browser",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js",
+    "pages": "node scripts/pages.js"
+  },
+  "engines": { "node": ">=20" }
+}

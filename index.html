@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EUC Simulator</title>
+<link rel="stylesheet" href="src/ui/style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="Side view of the ride"></canvas>
+
+<section id="gauges" aria-label="Ride data">
+  <div id="goal" hidden><span></span><i><b></b></i></div>
+  <p id="speed"><b>0</b><span>km/h</span></p>
+  <dl>
+    <div><dt>Distance</dt><dd id="g-dist"></dd></div>
+    <div><dt>Surface</dt><dd id="g-surface"></dd></div>
+  </dl>
+  <dl class="data">
+    <div><dt>Air drag</dt><dd id="g-air"></dd></div>
+    <div><dt>Ground drag</dt><dd id="g-drag"></dd></div>
+    <div><dt>Lean</dt><dd id="g-lean"></dd></div>
+    <div><dt>Body pitch</dt><dd id="g-pitch"></dd></div>
+    <div><dt>Knee bend</dt><dd id="g-knee"></dd></div>
+    <div><dt>Body wobble</dt><dd id="g-wobble"></dd></div>
+    <div><dt>Axle turn</dt><dd id="g-axle"></dd></div>
+    <div><dt>Lever kick</dt><dd id="g-kick"></dd></div>
+    <div><dt>Torque</dt><dd id="g-torque"></dd></div>
+  </dl>
+  <div id="load"><span>Motor load</span><i><b></b></i></div>
+  <p id="rise" role="status" hidden></p>
+  <p id="notice" role="status" hidden></p>
+  <p id="save" role="status" hidden>Catching balance</p>
+</section>
+
+<nav id="bar">
+  <button data-act="setup">Menu</button>
+  <button data-act="restart">Restart <kbd>R</kbd></button>
+  <button data-act="pause">Pause <kbd>P</kbd></button>
+  <button data-act="slow">Slow motion <kbd>T</kbd></button>
+  <button data-act="forces">Forces <kbd>F</kbd></button>
+  <button data-act="data">Data <kbd>G</kbd></button>
+</nav>
+
+<canvas id="traces" aria-label="Last 8 seconds of lean, body pitch with axle angle, torque, lever kick and suspension"></canvas>
+
+<aside id="setup">
+  <h1>EUC Simulator</h1>
+  <div id="tabs"><button type="button" data-act="missions">Missions</button><button type="button" data-act="free">Free ride</button></div>
+  <div id="missions"></div>
+  <form autocomplete="off">
+    <div id="fields"></div>
+    <button type="submit" class="go">Ride</button>
+  </form>
+  <table id="keys">
+    <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Lean forward, lean back to brake</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Lean harder: faster, can overload the motor. With ←: sit back and brake hard</td></tr>
+    <tr><td><kbd>↓</kbd> or <kbd>Ctrl</kbd></td><td>Bend the knees: soak up bumps, get ready to jump</td></tr>
+    <tr><td><kbd>↑</kbd> or <kbd>Space</kbd></td><td>Straighten the legs: jumps from a crouch, hold to ride on straight legs</td></tr>
+  </table>
+</aside>
+
+<div id="card" role="dialog" aria-label="Mission" hidden></div>
+
+<div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden>Continue <kbd>C</kbd></button><button data-act="restart">Try again <kbd>R</kbd></button><button data-act="newseed">New terrain <kbd>N</kbd></button><button data-act="missions">All missions</button></div>
+
+<div id="touch">
+  <div><button data-hold="back">Back</button><button data-hold="fwd">Lean</button></div>
+  <div><button data-hold="crouch">Crouch</button><button data-hold="extend">Jump</button></div>
+</div>
+<script type="module" src="src/ui/main.js"></script>
+</body>
+</html>

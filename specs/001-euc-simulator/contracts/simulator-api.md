@@ -1,0 +1,18 @@
+# Contract: Simulator
+
+```js
+import { Simulator } from './src/sim/simulator.js';
+const sim = new Simulator({ terrain: { seed: 'abc', roughness: 0.5 } }); // partial setup over defaults
+Object.assign(sim.input, { lean: 1, hard: false, crouch: 0, extend: false, swing: 0 });
+sim.step();          // advances exactly cfg.dt (1 ms)
+sim.telemetry();     // plain snapshot
+```
+
+**Input**: `lean` -1..1, `hard` allows over-lean, `crouch` 0..1, `extend` straightens the legs (a jump when crouched), `swing` +1 boosts forward, -1 back (for experiments; the rider swings by himself when needed).
+
+**Telemetry**: `t, x, speed, slip, pitch, setpoint, wobble, axleAngle, kick, lean, leanTarget, torque, load, rise, riseReason, knee,
+suspension, travel, airborne, surface, pedalAcc, padForce [front, rear], hookForce (ankle pads), fallen, reason, saving, onFoot, exitSpeed`.
+`kick` is the torque a turning axle puts on the wheel. `wobble` is the RMS body turning rate over about 1 s.
+
+**Guarantees**: no DOM, clock or global randomness; same setup and inputs give the same `fingerprint()`.
+After a fall `step()` keeps working. `onFoot` goes from `leap` through `run` to `stood`, or through `dive` to `limp`.
