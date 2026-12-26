@@ -34,9 +34,14 @@ export const GROUPS = [
   { title: null, items: [
     { type: 'seed', path: 'terrain.seed', label: 'set.seed' },
     { type: 'select', path: 'terrain.ground', label: 'set.ground', options: GROUNDS, names: 'ground' },
-    range('terrain.patches', 'set.patches', 0, 0.6, 0.05, num('unit.pct', 100)),
     range('terrain.roughness', 'set.rough', 0, 1, 0.05, (v) => (v === 0 ? t('set.flat') : v.toFixed(2))),
     range('terrain.maxSteep', 'set.maxSteep', 0, 45, 1, (v) => (v === 0 ? t('set.flat') : `${v}${t('unit.deg')}`)),
+  ] },
+  { title: 'set.scenery', items: [
+    { type: 'select', path: 'scene.place', label: 'set.place', options: PLACES, names: 'place', live: true },
+    { type: 'select', path: 'scene.time', label: 'set.tod', options: TIMES, names: 'time', live: true },
+    { type: 'select', path: 'scene.weather', label: 'set.weather', options: WEATHERS, names: 'weather' },
+    range('terrain.patches', 'set.patches', 0, 0.6, 0.05, num('unit.pct', 100)),
     check('terrain.obstacles', 'set.obstacles'),
     check('terrain.kerbs', 'set.kerbs'),
     check('terrain.potholes', 'set.potholes'),
@@ -48,12 +53,6 @@ export const GROUPS = [
     check('terrain.snow', 'set.snow'),
     check('terrain.grass', 'set.grass'),
     check('terrain.water', 'set.water'),
-    { type: 'select', path: 'suspension.type', label: 'set.suspension', options: SUSPENSIONS, names: 'susp' },
-  ] },
-  { title: 'set.scenery', items: [
-    { type: 'select', path: 'scene.place', label: 'set.place', options: PLACES, names: 'place', live: true },
-    { type: 'select', path: 'scene.time', label: 'set.tod', options: TIMES, names: 'time', live: true },
-    { type: 'select', path: 'scene.weather', label: 'set.weather', options: WEATHERS, names: 'weather' },
   ] },
   { title: 'set.euc', summary: describe, items: [
     range('euc.wheelInch', 'set.wheel', 10, 26, 0.5, num('unit.inch', 1, 1)),
@@ -71,6 +70,7 @@ export const GROUPS = [
     range('euc.pedalHeight', 'set.pedalH', 0.1, 0.35, 0.005, num('unit.mm', 1000)),
   ] },
   { title: 'set.pads', items: [
+    { type: 'select', path: 'suspension.type', label: 'set.suspension', options: SUSPENSIONS, names: 'susp' },
     range('suspension.stiffness', 'set.stiff', 10000, 80000, 1000, num('unit.nmm', 0.001), true),
     range('suspension.damping', 'set.damp', 200, 5000, 100, num('unit.nsm'), true),
     range('suspension.travel', 'set.travel', 0.04, 0.2, 0.01, num('unit.mm', 1000)),

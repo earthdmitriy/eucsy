@@ -58,9 +58,13 @@ export function buildMissions(root, progress, current, onPick, onReset, onLevel)
   }
 }
 
-/** The card before a ride. */
+/** The card before a ride. act.wheels: presets he already owns; act.wheel: the one chosen; act.onWheel(key) when he picks another. */
 export function introCard(root, m, progress, act) {
   const [where, what] = conditions(m), best = progress.bestOf(m), level = levelOf(m, progress.level);
+  const wheels = act.wheels ?? [m.wheel], chosen = act.wheel ?? m.wheel;
+  const pick = el('select', { id: 'mission-wheel', onchange: () => act.onWheel?.(pick.value) },
+    ...wheels.map((k) => el('option', { value: k, textContent: t(`preset.${k}`) })));
+  pick.value = chosen;
   root.replaceChildren(
     el('p', { className: 'over', textContent: `${chapterOf(m.chapter)} · ${t('story.missionN', { n: MISSIONS.findIndex((x) => x.id === m.id) + 1 })} · ${levelName(level).toLowerCase()}${level === progress.level ? '' : t('story.always')}` }),
     el('h2', { textContent: titleOf(m) }), el('p', { className: 'tale', textContent: t(`mission.${m.id}.intro`) }),
@@ -68,6 +72,7 @@ export function introCard(root, m, progress, act) {
     el('p', { className: 'facts', textContent: `${m.limit ? t('story.inTime', { n: m.distance, time: clock(m.limit) }) : t('story.length', { n: m.distance })}. ${where}. ${what}.${best ? ` ${t('story.best', { time: clock(best) })}` : ''}` }),
     ...(has(`mission.${m.id}.hint`) ? [el('p', { className: 'new', textContent: t(`mission.${m.id}.hint`) })] : []),
     ...(m.skill[1] ? [] : [el('p', { className: 'new', textContent: t('story.tired') })]),
+    el('label', { className: 'pick', htmlFor: 'mission-wheel' }, t('story.wheel'), pick),
     el('div', {}, el('button', { type: 'button', className: 'main', textContent: t('story.ride'), onclick: act.ride }), el('button', { type: 'button', textContent: t('story.all'), onclick: act.list })),
   );
 }

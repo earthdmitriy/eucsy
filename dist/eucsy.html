@@ -97,6 +97,7 @@ details[open] > summary { margin-bottom: 10px; }
   background: var(--panel); border: 1px solid var(--ink); border-radius: 6px; padding: 24px 28px; z-index: 2; }
 #card h2 { margin: 2px 0 12px; font-size: 28px; line-height: 1.15; letter-spacing: -.01em; } #card p { margin: 0 0 14px; }
 #card .over, #card .facts { color: var(--soft); } #card .tale { font-size: 18px; line-height: 1.5; } #card .new { font-weight: 600; border-left: 4px solid var(--hot); padding-left: 10px; }
+#card .pick { display: grid; gap: 4px; margin: 0 0 14px; } #card .pick select { width: 100%; padding: 6px 8px; border: 1px solid var(--soft); border-radius: 4px; background: #fff; }
 #card div { display: flex; flex-wrap: wrap; gap: 8px; } #card button { padding: 9px 16px; } #card .main { background: var(--go); color: var(--panel); font-weight: 600; } #card .main:hover { background: #35505f; }
 
 #goal { margin: 0 0 10px; } #goal span { font-weight: 600; }
@@ -217,6 +218,15 @@ details[open] > summary { margin-bottom: 10px; }
       <li data-i18n="start.missions"></li>
       <li data-i18n="start.levels"></li>
       <li data-i18n="start.free"></li>
+      <li data-i18n="start.road"></li>
+      <li data-i18n="start.scenery"></li>
+      <li data-i18n="start.euc"></li>
+      <li data-i18n="start.pads"></li>
+      <li data-i18n="start.pid"></li>
+      <li data-i18n="start.elec"></li>
+      <li data-i18n="start.rider"></li>
+      <li data-i18n="start.soft"></li>
+      <li data-i18n="start.grip"></li>
       <li data-i18n="start.settings"></li>
       <li data-i18n="start.link"></li>
       <li data-i18n="start.help"></li>
@@ -1540,12 +1550,22 @@ const levelOf = (m, level) => (m.skill[1] ? level : 'hard');
 
 const MISSIONS = CHAPTERS.flatMap((c, i) => c.missions.map((m) => ({ ...m, chapter: i })));
 
-/** The full setup of a mission. The seed is fixed, so everybody rides the same road. */
-function missionConfig(m, level = 'easy') {
+/** The full setup of a mission. The seed is fixed, so everybody rides the same road. wheel: a preset he already owns; the story wheel by default. */
+function missionConfig(m, level = 'easy', wheel = m.wheel) {
   const [place, weather, time] = m.scene, experience = m.skill[0], awareness = Math.min(m.skill[1], LEVELS[levelOf(m, level)].look);
-  const cfg = applyPreset(configure({ scene: { place, weather, time }, terrain: { seed: `${m.id}-${m.road ?? 0}`, ...m.terrain }, rider: { experience, awareness } }, defaults()), m.wheel);
-  if (m.tread) cfg.euc.tread = m.tread; // he has fitted another tyre
+  const cfg = applyPreset(configure({ scene: { place, weather, time }, terrain: { seed: `${m.id}-${m.road ?? 0}`, ...m.terrain }, rider: { experience, awareness } }, defaults()), wheel);
+  if (m.tread && wheel === m.wheel) cfg.euc.tread = m.tread; // he has fitted another tyre
   return cfg;
+}
+
+/** Wheels he has already bought: a buy mission that is open, or any mission already done, counts. */
+function ownedWheels(progress) {
+  const owned = [];
+  for (const m of MISSIONS) {
+    if (!progress.open(m.id)) break;
+    if (m.buys && !owned.includes(m.wheel)) owned.push(m.wheel);
+  }
+  return owned;
 }
 
 const REMOUNT = 5; // s it takes to pick up the wheel and get back on
@@ -1573,7 +1593,7 @@ class MissionRun {
   }
 }
 
-return { CHAPTERS, LEVELS, levelOf, MISSIONS, missionConfig, MissionRun };
+return { CHAPTERS, LEVELS, levelOf, MISSIONS, missionConfig, ownedWheels, MissionRun };
 })();
 M["src\\game\\progress.js"] = (() => {
 const { LEVELS, levelOf } = M["src\\game\\missions.js"];
@@ -4302,9 +4322,18 @@ const en = {
     fall: 'After a fall the panel says what happened. Continue (C) if he kept his feet, Try again (R), New terrain (N) in a free ride.',
     touch: 'On a phone, the buttons at the bottom make the rider lean back, lean forward, ride carefully, crouch and jump.',
     menuLead: 'Menu opens the mission list and the free-ride settings.',
-    missions: 'Missions follow a commuter from the first metres to harder roads and better wheels. A locked mission opens when the one before it is done.',
+    missions: 'Missions follow a commuter from the first metres to harder roads and better wheels. A locked mission opens when the one before it is done. On the card before a ride you can take any wheel he has already bought. A later road may not go on an earlier wheel: that is how each kind of wheel shows what it is for.',
     levels: 'Easy, Normal and Hard change how far ahead the rider looks by himself. Faster riding is up to you.',
     free: 'Free ride has every setting: ground, weather, wheel, rider. Ride starts with those settings. Items marked * take effect on the next ride.',
+    road: 'Always shown: terrain seed, main ground, roughness and the steepest hills.',
+    scenery: 'Scenery and weather: place, time of day and weather, then how much of the road is patched, and the ticks for obstacles, kerbs, holes, signs, gravel, dirt, sand, ice, snow, grass and puddles.',
+    euc: 'EUC: wheel, tyre, motor, battery, mass and pedals. The note above them says how fast and how steep this wheel can go.',
+    pads: 'Suspension and pads: the kind of suspension, the spring, the travel, and the pads that hold the legs.',
+    pid: 'Balance controller: how stiffly the wheel holds the rider, and how long the tilt sensor takes to settle.',
+    elec: 'Motor electronics: winding resistance, how quickly the motor answers, and when the pedals rise.',
+    rider: 'Rider: experience, awareness, mass, height, knees, lean and speed hold.',
+    soft: 'Snow, grass, water and drag: how deep they are, and how hard they slow the wheel.',
+    grip: 'Grip: dirt, sand, ice, and how hard the legs clamp the shell.',
     settings: 'Rider experience and awareness decide what he does on his own. Shift still overrides him.',
     link: 'The address bar holds the current settings, so a bookmark or a link opens the same ride.',
     help: 'Help in the top-right corner opens this screen again. The button beside it changes the language.',
@@ -4320,7 +4349,7 @@ const en = {
     locked: 'Locked', reset: 'Reset progress', resetSure: 'Press again to erase all progress',
     noStore: 'This browser does not let the page store anything, so progress is lost when you close it.',
     missionN: 'mission {n}', always: ', always at this level', ride: 'Ride', all: 'All missions',
-    newWheel: 'New wheel! {name}', best: 'Your best: {time}.',
+    newWheel: 'New wheel! {name}', best: 'Your best: {time}.', wheel: 'Wheel',
     tired: 'Too tired to react: he will not brake, duck or hop by himself. You have to brake, duck and hop.',
     complete: 'Mission complete', next: 'Next: {title}', again: 'Ride it again',
     watch: 'Watch out for {what}', nothing: 'Nothing special on the road',
@@ -4374,7 +4403,7 @@ const en = {
     water: 'puddles', mud: 'mud', roller: 'waves',
   },
   set: {
-    seed: 'Terrain seed: the same seed always makes the same road', ground: 'Main ground', patches: 'Patches of other ground: the kinds ticked below',
+    seed: 'Terrain seed: the same seed always makes the same road', ground: 'Main ground', patches: 'Patches of other ground: the kinds ticked here',
     rough: 'Roughness', maxSteep: 'Max steep', flat: 'flat', obstacles: 'Obstacles', kerbs: 'Kerbs (the street changes level)',
     potholes: 'Potholes', overhead: 'Low signs and branches', gravel: 'Gravel', dirt: 'Dirt', sand: 'Sand',
     ice: 'Ice', snow: 'Snow', grass: 'Tall grass (harmless, but it hides things)', water: 'Puddles',
@@ -4845,9 +4874,18 @@ const ru = {
     fall: 'После падения панель говорит, что случилось. Продолжить (C), если устоял на ногах, Ещё раз (R), Новая местность (N) в свободной езде.',
     touch: 'На телефоне кнопки внизу заставляют райдера наклониться назад и вперёд, ехать осторожно, присесть и прыгнуть.',
     menuLead: 'Меню открывает список миссий и настройки свободной езды.',
-    missions: 'Миссии ведут курьера от первых метров к более трудным дорогам и лучшим колёсам. Закрытая миссия открывается, когда пройдена предыдущая.',
+    missions: 'Миссии ведут курьера от первых метров к более трудным дорогам и лучшим колёсам. Закрытая миссия открывается, когда пройдена предыдущая. На карточке перед поездкой можно взять любое уже купленное колесо. Поздняя дорога на раннем колесе может не пройтись: так видно, зачем нужен каждый тип.',
     levels: 'Легко, Обычный и Сложно меняют, как далеко райдер смотрит сам. Если ехать быстрее, справляться придётся вам.',
     free: 'В свободной езде все настройки: грунт, погода, колесо, райдер. Ехать запускает поездку с этими настройками. Пункты со * действуют со следующей поездки.',
+    road: 'Всегда на виду: код местности, основной грунт, неровность и самый крутой уклон.',
+    scenery: 'Местность и погода: место, время суток и погода, затем доля пятен и галочки препятствий, бордюров, ям, знаков, гравия, грунта, песка, льда, снега, травы и луж.',
+    euc: 'Моноколесо: колесо, шина, мотор, батарея, масса и педали. Заметка сверху говорит, как быстро и как круто это колесо может ехать.',
+    pads: 'Подвеска и подушки: тип подвески, пружина, ход и подушки, которые держат ноги.',
+    pid: 'Контроллер баланса: насколько жёстко колесо держит райдера и сколько датчику наклона нужно, чтобы успокоиться.',
+    elec: 'Электроника мотора: сопротивление обмотки, как быстро мотор отвечает и когда поднимаются педали.',
+    rider: 'Райдер: опыт, внимание, масса, рост, колени, наклон и удержание скорости.',
+    soft: 'Снег, трава, вода и сопротивление: насколько они глубокие и как сильно тормозят колесо.',
+    grip: 'Сцепление: грунт, песок, лёд и сила, с которой ноги зажимают корпус.',
     settings: 'Опыт и внимание райдера решают, что он делает сам. Shift всё равно перехватывает управление.',
     link: 'В адресе страницы лежат текущие настройки, так что закладка или ссылка открывает ту же поездку.',
     help: 'Справка в правом верхнем углу снова открывает этот экран. Кнопка рядом меняет язык.',
@@ -4863,7 +4901,7 @@ const ru = {
     locked: 'Закрыто', reset: 'Сбросить прогресс', resetSure: 'Нажмите ещё раз, чтобы стереть весь прогресс',
     noStore: 'Браузер не даёт странице ничего сохранить, поэтому прогресс пропадёт, когда вы её закроете.',
     missionN: 'миссия {n}', always: ', всегда на этом уровне', ride: 'Ехать', all: 'Все миссии',
-    newWheel: 'Новое колесо! {name}', best: 'Ваш рекорд: {time}.',
+    newWheel: 'Новое колесо! {name}', best: 'Ваш рекорд: {time}.', wheel: 'Колесо',
     tired: 'Слишком устал, чтобы реагировать: сам не тормозит, не пригибается и не прыгает. Тормозить, пригибаться и прыгать придётся вам.',
     complete: 'Миссия пройдена', next: 'Дальше: {title}', again: 'Ещё раз',
     watch: 'Осторожно: {what}', nothing: 'На дороге ничего особенного',
@@ -4917,7 +4955,7 @@ const ru = {
     water: 'лужи', mud: 'грязь', roller: 'волны',
   },
   set: {
-    seed: 'Код местности: один и тот же код всегда даёт одну и ту же дорогу', ground: 'Основной грунт', patches: 'Пятна другого грунта: отмеченные ниже виды',
+    seed: 'Код местности: один и тот же код всегда даёт одну и ту же дорогу', ground: 'Основной грунт', patches: 'Пятна другого грунта: отмеченные здесь виды',
     rough: 'Неровность', maxSteep: 'Макс. уклон', flat: 'ровно', obstacles: 'Препятствия', kerbs: 'Бордюры (ступенька, где улица выше или ниже)',
     potholes: 'Выбоины', overhead: 'Низкие знаки и ветки', gravel: 'Гравий', dirt: 'Грунт', sand: 'Песок',
     ice: 'Лёд', snow: 'Снег', grass: 'Высокая трава (сама безопасна, но прячет камни и ямы)', water: 'Лужи',
@@ -5442,9 +5480,14 @@ const GROUPS = [
   { title: null, items: [
     { type: 'seed', path: 'terrain.seed', label: 'set.seed' },
     { type: 'select', path: 'terrain.ground', label: 'set.ground', options: GROUNDS, names: 'ground' },
-    range('terrain.patches', 'set.patches', 0, 0.6, 0.05, num('unit.pct', 100)),
     range('terrain.roughness', 'set.rough', 0, 1, 0.05, (v) => (v === 0 ? t('set.flat') : v.toFixed(2))),
     range('terrain.maxSteep', 'set.maxSteep', 0, 45, 1, (v) => (v === 0 ? t('set.flat') : `${v}${t('unit.deg')}`)),
+  ] },
+  { title: 'set.scenery', items: [
+    { type: 'select', path: 'scene.place', label: 'set.place', options: PLACES, names: 'place', live: true },
+    { type: 'select', path: 'scene.time', label: 'set.tod', options: TIMES, names: 'time', live: true },
+    { type: 'select', path: 'scene.weather', label: 'set.weather', options: WEATHERS, names: 'weather' },
+    range('terrain.patches', 'set.patches', 0, 0.6, 0.05, num('unit.pct', 100)),
     check('terrain.obstacles', 'set.obstacles'),
     check('terrain.kerbs', 'set.kerbs'),
     check('terrain.potholes', 'set.potholes'),
@@ -5456,12 +5499,6 @@ const GROUPS = [
     check('terrain.snow', 'set.snow'),
     check('terrain.grass', 'set.grass'),
     check('terrain.water', 'set.water'),
-    { type: 'select', path: 'suspension.type', label: 'set.suspension', options: SUSPENSIONS, names: 'susp' },
-  ] },
-  { title: 'set.scenery', items: [
-    { type: 'select', path: 'scene.place', label: 'set.place', options: PLACES, names: 'place', live: true },
-    { type: 'select', path: 'scene.time', label: 'set.tod', options: TIMES, names: 'time', live: true },
-    { type: 'select', path: 'scene.weather', label: 'set.weather', options: WEATHERS, names: 'weather' },
   ] },
   { title: 'set.euc', summary: describe, items: [
     range('euc.wheelInch', 'set.wheel', 10, 26, 0.5, num('unit.inch', 1, 1)),
@@ -5479,6 +5516,7 @@ const GROUPS = [
     range('euc.pedalHeight', 'set.pedalH', 0.1, 0.35, 0.005, num('unit.mm', 1000)),
   ] },
   { title: 'set.pads', items: [
+    { type: 'select', path: 'suspension.type', label: 'set.suspension', options: SUSPENSIONS, names: 'susp' },
     range('suspension.stiffness', 'set.stiff', 10000, 80000, 1000, num('unit.nmm', 0.001), true),
     range('suspension.damping', 'set.damp', 200, 5000, 100, num('unit.nsm'), true),
     range('suspension.travel', 'set.travel', 0.04, 0.2, 0.01, num('unit.mm', 1000)),
@@ -6339,9 +6377,13 @@ function buildMissions(root, progress, current, onPick, onReset, onLevel) {
   }
 }
 
-/** The card before a ride. */
+/** The card before a ride. act.wheels: presets he already owns; act.wheel: the one chosen; act.onWheel(key) when he picks another. */
 function introCard(root, m, progress, act) {
   const [where, what] = conditions(m), best = progress.bestOf(m), level = levelOf(m, progress.level);
+  const wheels = act.wheels ?? [m.wheel], chosen = act.wheel ?? m.wheel;
+  const pick = el('select', { id: 'mission-wheel', onchange: () => act.onWheel?.(pick.value) },
+    ...wheels.map((k) => el('option', { value: k, textContent: t(`preset.${k}`) })));
+  pick.value = chosen;
   root.replaceChildren(
     el('p', { className: 'over', textContent: `${chapterOf(m.chapter)} · ${t('story.missionN', { n: MISSIONS.findIndex((x) => x.id === m.id) + 1 })} · ${levelName(level).toLowerCase()}${level === progress.level ? '' : t('story.always')}` }),
     el('h2', { textContent: titleOf(m) }), el('p', { className: 'tale', textContent: t(`mission.${m.id}.intro`) }),
@@ -6349,6 +6391,7 @@ function introCard(root, m, progress, act) {
     el('p', { className: 'facts', textContent: `${m.limit ? t('story.inTime', { n: m.distance, time: clock(m.limit) }) : t('story.length', { n: m.distance })}. ${where}. ${what}.${best ? ` ${t('story.best', { time: clock(best) })}` : ''}` }),
     ...(has(`mission.${m.id}.hint`) ? [el('p', { className: 'new', textContent: t(`mission.${m.id}.hint`) })] : []),
     ...(m.skill[1] ? [] : [el('p', { className: 'new', textContent: t('story.tired') })]),
+    el('label', { className: 'pick', htmlFor: 'mission-wheel' }, t('story.wheel'), pick),
     el('div', {}, el('button', { type: 'button', className: 'main', textContent: t('story.ride'), onclick: act.ride }), el('button', { type: 'button', textContent: t('story.all'), onclick: act.list })),
   );
 }
@@ -6369,7 +6412,7 @@ function doneCard(root, m, { time, falls: fell }, result, tries, following, act)
 return { clock, titleOf, buildMissions, introCard, doneCard };
 })();
 M["src\\ui\\main.js"] = (() => {
-const { MISSIONS, MissionRun, missionConfig } = M["src\\game\\missions.js"];
+const { MISSIONS, MissionRun, missionConfig, ownedWheels } = M["src\\game\\missions.js"];
 const { Progress } = M["src\\game\\progress.js"];
 const { set } = M["src\\sim\\presets.js"];
 const { Simulator } = M["src\\sim\\simulator.js"];
@@ -6391,10 +6434,15 @@ const START = 'eucsy.start.v1';
 const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
+let rideWheel = null; // the preset chosen on the mission card
 let starting = false, booted = false, tab = 'missions', lastDone = null, startTab = 'ride';
 
 function newRide() {
-  sim = new Simulator(mission ? missionConfig(mission, progress.level) : cfg);
+  if (mission) {
+    const wheels = ownedWheels(progress);
+    if (!wheels.includes(rideWheel)) rideWheel = mission.wheel;
+  }
+  sim = new Simulator(mission ? missionConfig(mission, progress.level, rideWheel) : cfg);
   run = mission ? new MissionRun(mission) : null; counted = false;
   view.goal = mission?.distance ?? null;
   traces.clear(); dived = false; noticed = -1;
@@ -6415,11 +6463,24 @@ function panelOpen(open, which = mission ? 'missions' : 'free') {
   if (which === 'missions') buildMissions($('#missions'), progress, mission, pick, () => { pick(MISSIONS[0]); actions.missions(); }, () => { if (mission) newRide(); actions.missions(); });
 }
 
+/** The card before a ride, with the wheels he already owns. */
+function introActs() {
+  return {
+    ride() { $('#card').hidden = true; }, list: actions.missions,
+    wheels: ownedWheels(progress), wheel: rideWheel,
+    onWheel(key) { rideWheel = key; newRide(); paintIntro(); $('#mission-wheel')?.focus(); },
+  };
+}
+
+function paintIntro() {
+  introCard($('#card'), mission, progress, introActs());
+  $('#card').hidden = false;
+}
+
 /** Shows a mission's story, with its road waiting behind the card. */
 function pick(m) {
-  mission = m; newRide(); panelOpen(false);
-  introCard($('#card'), m, progress, { ride() { $('#card').hidden = true; }, list: actions.missions });
-  $('#card').hidden = false; $('#card .main').focus();
+  mission = m; rideWheel = m.wheel; newRide(); panelOpen(false);
+  paintIntro(); $('#card .main').focus();
 }
 
 function paintDone() {
@@ -6486,7 +6547,7 @@ function boot() {
   booted = true;
   const linked = MISSIONS.find((m) => location.hash === `#mission=${m.id}` && progress.open(m.id));
   if (location.hash.includes('=') && !location.hash.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
-    mission = linked ?? progress.next ?? MISSIONS[0];
+    mission = linked ?? progress.next ?? MISSIONS[0]; rideWheel = mission.wheel;
     if (progress.count || linked) pick(mission); else { newRide(); panelOpen(true); }
   }
 }
@@ -6498,7 +6559,7 @@ function redraw() {
   if (!$('#setup').classList.contains('closed')) panelOpen(true, tab);
   if (mission && !$('#card').hidden) {
     if (run?.done && lastDone) paintDone();
-    else introCard($('#card'), mission, progress, { ride() { $('#card').hidden = true; }, list: actions.missions });
+    else paintIntro();
   }
   if (starting) { applyDom($('#start')); showStartTab(); }
 }

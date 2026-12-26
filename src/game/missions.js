@@ -1113,12 +1113,22 @@ export const levelOf = (m, level) => (m.skill[1] ? level : 'hard');
 
 export const MISSIONS = CHAPTERS.flatMap((c, i) => c.missions.map((m) => ({ ...m, chapter: i })));
 
-/** The full setup of a mission. The seed is fixed, so everybody rides the same road. */
-export function missionConfig(m, level = 'easy') {
+/** The full setup of a mission. The seed is fixed, so everybody rides the same road. wheel: a preset he already owns; the story wheel by default. */
+export function missionConfig(m, level = 'easy', wheel = m.wheel) {
   const [place, weather, time] = m.scene, experience = m.skill[0], awareness = Math.min(m.skill[1], LEVELS[levelOf(m, level)].look);
-  const cfg = applyPreset(configure({ scene: { place, weather, time }, terrain: { seed: `${m.id}-${m.road ?? 0}`, ...m.terrain }, rider: { experience, awareness } }, defaults()), m.wheel);
-  if (m.tread) cfg.euc.tread = m.tread; // he has fitted another tyre
+  const cfg = applyPreset(configure({ scene: { place, weather, time }, terrain: { seed: `${m.id}-${m.road ?? 0}`, ...m.terrain }, rider: { experience, awareness } }, defaults()), wheel);
+  if (m.tread && wheel === m.wheel) cfg.euc.tread = m.tread; // he has fitted another tyre
   return cfg;
+}
+
+/** Wheels he has already bought: a buy mission that is open, or any mission already done, counts. */
+export function ownedWheels(progress) {
+  const owned = [];
+  for (const m of MISSIONS) {
+    if (!progress.open(m.id)) break;
+    if (m.buys && !owned.includes(m.wheel)) owned.push(m.wheel);
+  }
+  return owned;
 }
 
 const REMOUNT = 5; // s it takes to pick up the wheel and get back on

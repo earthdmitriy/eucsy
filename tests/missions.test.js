@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAPTERS, LEVELS, levelOf, MISSIONS, MissionRun, missionConfig } from '../src/game/missions.js';
+import { CHAPTERS, LEVELS, levelOf, MISSIONS, MissionRun, missionConfig, ownedWheels } from '../src/game/missions.js';
 import { en } from '../src/ui/locales/en.js';
 import { Progress } from '../src/game/progress.js';
 import { PLACES, TIMES, WEATHERS } from '../src/sim/config.js';
@@ -28,6 +28,30 @@ test('FR-101: missions tell a story: texts, known places, a wheel and a rider th
       assert.equal(!!m.buys, m.wheel !== before.wheel, `${m.id}: a new wheel is announced`);
     }
   });
+});
+
+test('FR-118: a mission can be ridden on another owned wheel, and a fitted tyre stays with the story wheel', () => {
+  const m = MISSIONS.find((x) => x.id === 'ordinary-day');
+  const story = missionConfig(m), other = missionConfig(m, 'easy', 'city');
+  assert.equal(story.euc.tread, m.tread);
+  story.euc.tread = PRESETS[m.wheel].set['euc.tread'];
+  assert.equal(currentPreset(story), m.wheel);
+  assert.equal(currentPreset(other), 'city');
+  assert.equal(other.euc.tread, PRESETS.city.set['euc.tread']);
+  assert.notEqual(other.euc.wheelInch, PRESETS[m.wheel].set['euc.wheelInch']);
+});
+
+test('FR-118: a wheel is owned once the mission that buys it is open', () => {
+  const p = new Progress(memory(), MISSIONS);
+  const until = (id) => { for (const m of MISSIONS) { if (m.id === id) break; p.finish(m, 10); } };
+  assert.deepEqual(ownedWheels(p), ['city']);
+  until('sudden-snow');
+  assert.ok(p.open('sudden-snow'));
+  assert.deepEqual(ownedWheels(p), ['city', 'cityPlus']);
+  until('mountain-park');
+  assert.deepEqual(ownedWheels(p), ['city', 'cityPlus', 'offroad']);
+  until('bypass');
+  assert.deepEqual(ownedWheels(p), ['city', 'cityPlus', 'offroad', 'road']);
 });
 
 /** A person at the keys: decides ten times a second, lets go to hold the speed on the flat, presses → when well under it, and brakes when over it. wish: m/s, or a function of the ride. */

@@ -1,4 +1,4 @@
-import { MISSIONS, MissionRun, missionConfig } from '../game/missions.js';
+import { MISSIONS, MissionRun, missionConfig, ownedWheels } from '../game/missions.js';
 import { Progress } from '../game/progress.js';
 import { set } from '../sim/presets.js';
 import { Simulator } from '../sim/simulator.js';
@@ -20,10 +20,15 @@ const START = 'eucsy.start.v1';
 const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
+let rideWheel = null; // the preset chosen on the mission card
 let starting = false, booted = false, tab = 'missions', lastDone = null, startTab = 'ride';
 
 function newRide() {
-  sim = new Simulator(mission ? missionConfig(mission, progress.level) : cfg);
+  if (mission) {
+    const wheels = ownedWheels(progress);
+    if (!wheels.includes(rideWheel)) rideWheel = mission.wheel;
+  }
+  sim = new Simulator(mission ? missionConfig(mission, progress.level, rideWheel) : cfg);
   run = mission ? new MissionRun(mission) : null; counted = false;
   view.goal = mission?.distance ?? null;
   traces.clear(); dived = false; noticed = -1;
@@ -44,11 +49,24 @@ function panelOpen(open, which = mission ? 'missions' : 'free') {
   if (which === 'missions') buildMissions($('#missions'), progress, mission, pick, () => { pick(MISSIONS[0]); actions.missions(); }, () => { if (mission) newRide(); actions.missions(); });
 }
 
+/** The card before a ride, with the wheels he already owns. */
+function introActs() {
+  return {
+    ride() { $('#card').hidden = true; }, list: actions.missions,
+    wheels: ownedWheels(progress), wheel: rideWheel,
+    onWheel(key) { rideWheel = key; newRide(); paintIntro(); $('#mission-wheel')?.focus(); },
+  };
+}
+
+function paintIntro() {
+  introCard($('#card'), mission, progress, introActs());
+  $('#card').hidden = false;
+}
+
 /** Shows a mission's story, with its road waiting behind the card. */
 function pick(m) {
-  mission = m; newRide(); panelOpen(false);
-  introCard($('#card'), m, progress, { ride() { $('#card').hidden = true; }, list: actions.missions });
-  $('#card').hidden = false; $('#card .main').focus();
+  mission = m; rideWheel = m.wheel; newRide(); panelOpen(false);
+  paintIntro(); $('#card .main').focus();
 }
 
 function paintDone() {
@@ -115,7 +133,7 @@ function boot() {
   booted = true;
   const linked = MISSIONS.find((m) => location.hash === `#mission=${m.id}` && progress.open(m.id));
   if (location.hash.includes('=') && !location.hash.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
-    mission = linked ?? progress.next ?? MISSIONS[0];
+    mission = linked ?? progress.next ?? MISSIONS[0]; rideWheel = mission.wheel;
     if (progress.count || linked) pick(mission); else { newRide(); panelOpen(true); }
   }
 }
@@ -127,7 +145,7 @@ function redraw() {
   if (!$('#setup').classList.contains('closed')) panelOpen(true, tab);
   if (mission && !$('#card').hidden) {
     if (run?.done && lastDone) paintDone();
-    else introCard($('#card'), mission, progress, { ride() { $('#card').hidden = true; }, list: actions.missions });
+    else paintIntro();
   }
   if (starting) { applyDom($('#start')); showStartTab(); }
 }
