@@ -85,17 +85,20 @@ export class Terrain {
     return laid + wave + this.#random(x);
   }
 
-  /** Random hills. Flat before `flatStart`, then faded in. */
+  /** Random hills. Flat before `flatStart`, then faded in. `maxSteep` is the steepest hill angle, degrees. */
   #random(x) {
-    const r = this.opts.roughness;
+    const r = this.opts.roughness, steep = this.opts.maxSteep ?? 27;
     const d = x - this.opts.flatStart;
-    if (r <= 0 || d <= 0) return 0;
+    if (r <= 0 || steep <= 0 || d <= 0) return 0;
     const s = this.seed;
+    // 27° is the old ceiling at roughness 1. Higher angles shorten the hills so they stay rideable in view.
+    const w = Math.sqrt(Math.max(Math.tan(steep / 57.296) / Math.tan(27 / 57.296), 0.05));
+    const bump = Math.min(1, steep / 7); // short roughness alone already reaches about 7°
     return smooth(d / 30) * (
-      4.2 * r * r * noise1(s ^ 1, x / 45)
-      + 0.9 * r * noise1(s ^ 2, x / 15)
-      + 0.1 * r * noise1(s ^ 3, x / 4)
-      + 0.014 * r * r * noise1(s ^ 4, x / 0.6));
+      4.2 * r * r * w * noise1(s ^ 1, x / (45 / w))
+      + 0.9 * r * w * noise1(s ^ 2, x / (15 / w))
+      + bump * 0.1 * r * noise1(s ^ 3, x / 4)
+      + bump * 0.014 * r * r * noise1(s ^ 4, x / 0.6));
   }
 
   /** Street level at the start of a chunk. A kerb inside the chunk leads to the next one. */

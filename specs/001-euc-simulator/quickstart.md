@@ -1,7 +1,7 @@
 # Quickstart
 
 1. Open `dist/eucsy.html` in a browser, or run `npm start` and open http://localhost:5173.
-2. Press → to ride, ← to brake, Shift+→ to over-lean. Hold ↓ to crouch, then press ↑ to jump; hold ↑ to ride on straight legs. The arms swing on their own.
+2. Press → to ride, ← to brake, Shift+→ to over-lean. Hold Ctrl to ride carefully: he leans slower and less, and bends his knees a little more. Hold ↓ or C to crouch, then press ↑ to jump; hold ↑ to ride on straight legs. The arms swing on their own.
 3. Press F for forces and a see-through leg; T for slow motion.
 
 ## Check each story

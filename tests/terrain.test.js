@@ -38,6 +38,20 @@ test('US2: roughness 0 is flat; more roughness means steeper, denser and larger'
   lo.forEach((v, i) => assert.ok(hi[i] > v * 1.3, `metric ${i}: ${v} -> ${hi[i]}`));
 });
 
+test('max steep sets how steep the random hills can get', () => {
+  const peak = (maxSteep) => {
+    let most = 0;
+    for (const seed of 'abcdef') {
+      const t = make({ seed, roughness: 1, maxSteep });
+      for (let x = 60; x < 500; x++) most = Math.max(most, Math.abs(Math.atan(t.hills(x + 0.5) - t.hills(x - 0.5)) * 57.296));
+    }
+    return most;
+  };
+  const mild = peak(12), steep = peak(40), none = peak(0);
+  assert.equal(none, 0);
+  assert.ok(mild < 16 && steep > 30 && steep > mild * 1.8, `${mild.toFixed(1)} -> ${steep.toFixed(1)}`);
+});
+
 test('FR-012: several obstacle kinds, and a switch to remove them', () => {
   assert.ok(new Set(items(make()).map((o) => o.kind)).size >= 4);
   assert.equal(items(make({ obstacles: false })).length, 0);

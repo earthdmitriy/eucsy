@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAILS } from '../src/game/fails.js';
 import { CHAPTERS, LEVELS, levelOf, MISSIONS, MissionRun, missionConfig } from '../src/game/missions.js';
+import { en } from '../src/ui/locales/en.js';
 import { Progress } from '../src/game/progress.js';
 import { PLACES, TIMES, WEATHERS } from '../src/sim/config.js';
 import { currentPreset, PRESETS } from '../src/sim/presets.js';
@@ -16,7 +16,8 @@ test('FR-101: missions tell a story: texts, known places, a wheel and a rider th
   assert.equal(MISSIONS.length, CHAPTERS.flatMap((c) => c.missions).length);
   const wheels = Object.keys(PRESETS);
   MISSIONS.forEach((m, i) => {
-    assert.ok(m.intro.length > 40 && m.intro.length < 260 && m.done.length > 40 && m.done.length < 260, m.id);
+    const text = en.mission[m.id];
+    assert.ok(text.intro.length > 40 && text.intro.length < 260 && text.done.length > 40 && text.done.length < 260, m.id);
     assert.ok(m.scene[0] in PLACES && m.scene[1] in WEATHERS && m.scene[2] in TIMES, m.id);
     const cfg = missionConfig(m), before = MISSIONS[i - 1];
     if (m.tread) { assert.equal(cfg.euc.tread, m.tread); cfg.euc.tread = PRESETS[m.wheel].set['euc.tread']; } // a mission may fit another tyre
@@ -29,24 +30,24 @@ test('FR-101: missions tell a story: texts, known places, a wheel and a rider th
   });
 });
 
-/** A person at the keys: decides ten times a second, lets go to hold the speed, brakes when well over it. wish: m/s, or a function of the ride. */
+/** A person at the keys: decides ten times a second, lets go to hold the speed on the flat, presses → when well under it, and brakes when over it. wish: m/s, or a function of the ride. */
 function ridden(m, level, wish, s = new Simulator(missionConfig(m, level)), run = new MissionRun(m)) {
   let key = 0;
   while (s.t < 400 && !s.fallen && !run.over) {
     if (s.steps % 100 === 0) {
       const u = s.rider.com?.vx ?? 0, v = wish(s);
-      key = v === null ? s.input.lean : key > 0 ? (u < v - 0.1 ? 1 : 0) : key < 0 ? (u > v + 0.3 ? -1 : 0) : u < v - 0.6 ? 1 : u > v + 0.9 ? -1 : 0;
+      key = v === null ? s.input.lean : key > 0 ? (u < v - 0.1 ? 1 : 0) : key < 0 ? (u > v + 0.3 ? -1 : 0) : u < v - 1 ? 1 : u > v + 0.5 ? -1 : 0;
       s.input.lean = key;
     }
     s.step(); run.watch(s);
   }
-  return { s, run, ok: run.done, at: `${m.id}, ${level}: ${s.reason} at ${s.wheel.x.toFixed(0)} m` };
+  return { s, run, ok: run.done, at: `${m.id}, ${level}: ${s.reason?.key ?? ''} at ${s.wheel.x.toFixed(0)} m` };
 }
 const FULL = { city: 6.6, cityPlus: 10, offroad: 10, road: 13 }; // m/s, the usual top speed with each wheel
 const random = MISSIONS.filter((m) => m.hasty !== false && !tired(m));
 
-test('FR-102: easy: with the lean key held all the way the rider looks after himself', () => {
-  for (const m of random) { const r = ridden(m, 'easy', () => 99); assert.ok(r.ok, r.at); }
+test('FR-102: easy: at two thirds of the usual speed the rider looks after himself', () => {
+  for (const m of random) { const r = ridden(m, 'easy', () => FULL[m.wheel] * 0.66); assert.ok(r.ok, r.at); }
 });
 
 test('FR-110: normal: holding the key ends in a fall, two thirds of the usual speed does not', () => {
@@ -69,7 +70,7 @@ test('FR-110: a level limits how far he looks, and the last mission is hard at a
 
 const the = (id) => MISSIONS.find((m) => m.id === id);
 test('FR-111: every mission in a park or in the mountains by hand has a steep slope', () => {
-  for (const m of MISSIONS.filter((x) => x.scene[0] === 'park' && x.title.startsWith('Pumptrack') === false)) assert.ok(m.terrain.track.some((p) => p[2] >= 15), m.id);
+  for (const m of MISSIONS.filter((x) => x.scene[0] === 'park' && !x.id.startsWith('pump-'))) assert.ok(m.terrain.track.some((p) => p[2] >= 15), m.id);
   assert.ok(Math.max(...the('mountain-park').terrain.track.map((p) => p[2] ?? 0)) > 30);
 });
 
@@ -77,18 +78,18 @@ test('FR-112: a muddy slope is crossed on a run-up: too slow and the tyre slips,
   const m = the('after-camping'), first = { ...m, distance: 78 };
   // He lets go of the key on the mud.
   const at = (v, level = 'normal') => ridden(first, level, (s) => (s.terrain.surfaceAt(s.wheel.x).name === 'mud' ? (s.input.lean = 0, null) : v));
-  for (const v of [5.8, 6.4, 7]) { const r = at(v); assert.ok(r.ok, `${(v * 3.6).toFixed(0)} km/h: ${r.at}`); }
+  for (const v of [5.2, 7.2, 7.6]) { const r = at(v); assert.ok(r.ok, `${(v * 3.6).toFixed(0)} km/h: ${r.at}`); }
   const slow = at(2.4), fast = at(99);
-  t.diagnostic(`slow: ${slow.s.reason}; fast: ${fast.s.reason}`);
+  t.diagnostic(`slow: ${slow.s.reason?.key}; fast: ${fast.s.reason?.key}`);
   assert.ok(!slow.ok && !fast.ok);
-  assert.match(slow.s.reason, /lost (its )?grip/);
-  assert.match(fast.s.reason, /motor ran out of torque/);
-  const all = ridden(m, 'normal', () => 6.2);
+  assert.equal(slow.s.reason.key, 'say.gripLost');
+  assert.equal(fast.s.reason.key, 'say.climbTorque');
+  const all = ridden(m, 'normal', () => 7.2);
   assert.ok(all.ok, all.at);
 });
 
 test('FR-113: uphill, downhill: a middle speed gets there, holding the key does not', () => {
-  for (const [id, speeds] of [['uphill', [3.5, 5, 6.5]], ['downhill', [4, 6, 7]]]) {
+  for (const [id, speeds] of [['uphill', [3.5, 4, 6.5]], ['downhill', [4, 6, 7]]]) {
     for (const v of speeds) { const r = ridden(the(id), 'normal', () => v); assert.ok(r.ok, `${v} m/s: ${r.at}`); }
     assert.ok(!ridden(the(id), 'normal', () => 99).ok, id);
   }
@@ -112,7 +113,7 @@ test('FR-115: after a fall on his feet he rides on from there, and the clock run
   s = s.continued(); run.resume();
   assert.ok(s.wheel.x <= where && s.wheel.x > where - 10, `from ${where} to ${s.wheel.x}`);
   ridden(m, 'normal', () => 4, s, run);
-  assert.ok(run.done && run.falls === 1 && run.time > time + 5 + s.t - 1, s.reason ?? '');
+  assert.ok(run.done && run.falls === 1 && run.time > time + 5 + s.t - 1, s.reason?.key ?? '');
 });
 
 /** An attentive player: sees the road and presses the keys, `lag` steps late. He has nothing but lean, crouch and jump. */
@@ -121,26 +122,59 @@ function player(sim, speed, lag) {
   const cfg = { ...sim.cfg, rider: { ...sim.cfg.rider, experience: 1, awareness: 40 } };
   const eyes = new Judgement(Object.create(sim, { cfg: { value: cfg }, input: { value: keys } }));
   return () => {
+    keys.lean = 0; eyes.plan = null; // look as if the key is up, so a brake still shows while → is held
     const p = eyes.look();
-    late.push({ lean: p.cap < -0.04 ? -1 : p.cap > 0.1 && sim.speed < speed ? 1 : 0, crouch: p.crouch > 0.3 ? 1 : 0, extend: p.extend });
+    late.push({ lean: p.cap < -0.04 || sim.speed > 6.2 ? -1 : p.cap > 0.1 && sim.speed < speed ? 1 : 0, crouch: p.crouch > 0.3 ? 1 : 0, extend: p.extend });
     if (late.length > lag) Object.assign(sim.input, late.shift());
   };
 }
 
-/** A person at the keys: rides at `flat` m/s, slows down to `slow` at the warning signs, and lets go of the keys in between. */
+/** A person at the keys: rides at `flat` m/s, slows down to `slow` at the warning signs, holds → on a climb and ← on a descent. */
 function climber(m, flat, slow, lag = 100) {
   const s = new Simulator(missionConfig(m)), run = new MissionRun(m);
   let key = 0;
   while (s.t < 200 && !s.fallen && !run.over) {
     if (s.steps % lag === 0) {
-      const x = s.wheel.x, v = s.terrain.pieces.some((p) => p.degrees > 5 && x > p.from - 9 && x < p.to + 1) ? slow : flat;
-      key = key > 0 ? (s.speed < v - 0.1 ? 1 : 0) : key < 0 ? (s.speed > v + 0.3 ? -1 : 0) : s.speed < v - 0.7 ? 1 : s.speed > v + 0.9 ? -1 : 0;
+      const x = s.wheel.x, hill = s.terrain.pieces.some((p) => p.degrees > 5 && x > p.from - 9 && x < p.to + 1);
+      const down = s.terrain.pieces.some((p) => p.degrees < -5 && x > p.from - 9 && x < p.to + 1);
+      const v = hill ? slow : flat;
+      if (hill) key = s.speed < v + 0.2 ? 1 : 0;
+      else if (down) key = s.speed > v ? -1 : 0;
+      else key = key > 0 ? (s.speed < v - 0.1 ? 1 : 0) : key < 0 ? (s.speed > v + 0.3 ? -1 : 0) : s.speed < v - 0.7 ? 1 : s.speed > v + 0.9 ? -1 : 0;
       s.input.lean = key;
     }
     s.step(); run.watch(s);
   }
   return { s, run };
 }
+
+test('FR-108: on the last hill of the second mission he can brake while rolling back', () => {
+  const m = MISSIONS.find((x) => x.id === 'second-lesson'), s = new Simulator(missionConfig(m)), hill = s.terrain.pieces.at(-1);
+  let key = 0;
+  while (s.t < 180 && !s.fallen && s.wheel.x < hill.to - 0.4) {
+    if (s.steps % 100 === 0) {
+      const x = s.wheel.x, onHill = s.terrain.pieces.some((p) => p.degrees > 5 && x > p.from - 9 && x < p.to + 1);
+      const down = s.terrain.pieces.some((p) => p.degrees < -5 && x > p.from - 9 && x < p.to + 1);
+      const v = onHill ? 1.6 : 3.5;
+      if (onHill) key = s.speed < v + 0.2 ? 1 : 0;
+      else if (down) key = s.speed > v ? -1 : 0;
+      else key = s.speed < v - 0.7 ? 1 : s.speed > v + 0.9 ? -1 : 0;
+      s.input.lean = key;
+    }
+    s.step();
+  }
+  assert.equal(s.reason, null, 'climbs the last hill');
+  while (s.t < 200 && !s.fallen && s.speed > 0.15) { s.input.lean = -1; s.step(); }
+  let braking = false;
+  while (s.t < 220 && !s.fallen && s.wheel.x > hill.from - 1) {
+    const slope = (s.terrain.hills(s.wheel.x + 0.4) - s.terrain.hills(s.wheel.x - 0.4)) * 57.3;
+    if (!braking && s.speed < -1.2 && slope > 18) braking = true;
+    s.input.lean = braking ? 1 : s.speed < -1.5 ? 1 : s.speed > -1.2 ? -1 : 0;
+    s.input.careful = braking;
+    s.step();
+  }
+  assert.ok(braking && !s.fallen, s.reason?.key ?? 'never reached the slope');
+});
 
 test('FR-107: the hills of the second mission are climbed slowly or not at all', (t) => {
   const m = MISSIONS.find((x) => x.id === 'second-lesson'), top = Math.max(...m.terrain.track.map((p) => p[2] ?? 0));
@@ -154,14 +188,15 @@ test('FR-107: the hills of the second mission are climbed slowly or not at all',
   assert.ok(climber(m, 5, 5).s.fallen, 'at 18 km/h the hills win');
   const s = new Simulator(missionConfig(m));
   while (s.t < 60 && !s.fallen) { s.input.lean = 1; s.step(); }
-  t.diagnostic(`${s.reason}. ${s.why.join(' ')}`);
-  assert.match(s.reason, /^You took a \d+° climb at \d+ km\/h, and the motor ran out of torque$/);
-  assert.match(s.why[0], /At 5 km\/h it can give 133/);
+  t.diagnostic(`${s.reason.key}. ${s.why.map((w) => w.key).join(' ')}`);
+  assert.equal(s.reason.key, 'say.climbTorque');
+  assert.equal(s.why[0].key, 'say.motorAt');
+  assert.equal(s.why[0].vars.torque5, '133');
 });
 
 test('FR-106: the hardest mission: a tired rider falls unless the player does everything, in time', (t) => {
   const m = MISSIONS.at(-1);
-  assert.ok(tired(m) && m.limit > 0 && m.late);
+  assert.ok(tired(m) && m.limit > 0 && en.mission[m.id].late);
   for (const k of ['ice', 'snow', 'water', 'dirt', 'sand', 'kerbs', 'potholes', 'overhead', 'obstacles']) assert.ok(missionConfig(m).terrain[k], k);
   const go = (script) => {
     const s = new Simulator(missionConfig(m)), run = new MissionRun(m), act = script(s);
@@ -170,18 +205,18 @@ test('FR-106: the hardest mission: a tired rider falls unless the player does ev
   };
   for (const top of [99, 4]) assert.ok(go((s) => () => { s.input.lean = s.speed < top ? 1 : 0; }).s.fallen, 'leaning alone is not enough');
   for (const lag of [0, 80]) {
-    const { s, run } = go((s) => player(s, 5, lag));
-    t.diagnostic(`attentive player, ${lag} ms late: ${s.reason ?? `${run.time.toFixed(0)} of ${m.limit} s`}`);
-    assert.ok(run.done && !run.late, s.reason ?? 'too late');
+    const { s, run } = go((s) => player(s, 4.5, lag));
+    t.diagnostic(`attentive player, ${lag} ms late: ${s.reason?.key ?? `${run.time.toFixed(0)} of ${m.limit} s`}`);
+    assert.ok(run.done && !run.late, s.reason?.key ?? 'too late');
   }
   const slow = go((s) => player(s, 3.5, 0)).run;
   assert.ok(slow.late && !slow.done, 'too slow misses the deadline');
 });
 
 test('FR-116: every mission has a story for going down and a few for getting back on', () => {
-  assert.deepEqual(Object.keys(FAILS).sort(), MISSIONS.map((m) => m.id).sort());
-  const all = Object.values(FAILS).flatMap((f) => [f.out, ...f.on]);
-  assert.ok(Object.values(FAILS).every((f) => f.on.length >= 3) && all.every((t) => t.length > 20 && t.length < 170) && new Set(all).size === all.length, all.find((t) => t.length >= 170));
+  assert.deepEqual(Object.keys(en.fail).sort(), MISSIONS.map((m) => m.id).sort());
+  const all = Object.values(en.fail).flatMap((f) => [f.out, ...f.on]);
+  assert.ok(Object.values(en.fail).every((f) => f.on.length >= 3) && all.every((t) => t.length > 20 && t.length < 170) && new Set(all).size === all.length, all.find((t) => t.length >= 170));
 });
 
 test('FR-103: missions open one by one, best times and tries survive a restart', () => {

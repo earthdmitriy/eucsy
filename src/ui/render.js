@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { Scenery } from './scenery.js';
 
 const C = {
@@ -104,7 +105,7 @@ export class Renderer {
       const y = sim.terrain.height(x);
       this.#line(C.post, 0.025, { x, y }, { x, y: y + 0.75 });
       g.save(); g.translate(x + 0.05, y + 0.6); g.scale(0.01, -0.01);
-      g.fillStyle = C.post; g.font = '600 15px system-ui, sans-serif'; g.fillText(`${x} m`, 0, 0); g.restore();
+      g.fillStyle = C.post; g.font = '600 15px system-ui, sans-serif'; g.fillText(`${x} ${t('hud.m')}`, 0, 0); g.restore();
     }
   }
 
@@ -118,7 +119,7 @@ export class Renderer {
       this.#line(C.post, 0.04, { x, y }, { x, y: y + 1.5 });
       g.fillStyle = C.helmet; g.strokeStyle = '#c0392b'; g.lineWidth = 0.05;
       g.beginPath(); g.moveTo(x - 0.4, y + 1.45); g.lineTo(x + 0.4, y + 1.45); g.lineTo(x, y + 2.12); g.closePath(); g.fill(); g.stroke();
-      g.save(); g.translate(x, y + 1.53); g.scale(0.01, -0.01); g.fillStyle = C.com; g.font = '700 21px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(`${Math.abs(p.degrees)}°`, 0, 0); g.restore();
+      g.save(); g.translate(x, y + 1.53); g.scale(0.01, -0.01); g.fillStyle = C.com; g.font = '700 21px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(`${Math.abs(p.degrees)}${t('unit.deg')}`, 0, 0); g.restore();
     }
   }
 
@@ -369,14 +370,15 @@ export class Traces {
     g.clearRect(0, 0, w, h);
     g.fillStyle = 'rgba(246,244,236,.93)'; g.fillRect(0, 0, w, h);
     const t1 = this.data.at(-1)?.t ?? 0, rows = [
-      ['Lean', (m) => m.lean * 57.3, 30, '°', '#2d4a66'],
-      ['Body pitch', (m) => m.pitch * 57.3, 12, '°', '#111', (m) => m.axleAngle * 57.3],
-      ['Tilt sensor error', (m) => m.sensorError * 57.3, 8, '°', '#8a5a00'],
-      ['Torque', (m) => m.torque, 300, ' N·m', '#d9480f'],
-      ['Lever kick', (m) => m.kick, 40, ' N·m', '#8b3f8f'],
-      ['Suspension', (m) => (m.suspension / m.travel - 0.5) * 200, 100, '', '#0b7a75'],
+      ['lean', (m) => m.lean * 57.3, 30, 'unit.deg', '#2d4a66'],
+      ['pitch', (m) => m.pitch * 57.3, 12, 'unit.deg', '#111', (m) => m.axleAngle * 57.3],
+      ['sensor', (m) => m.sensorError * 57.3, 8, 'unit.deg', '#8a5a00'],
+      ['torque', (m) => m.torque, 300, 'unit.nm', '#d9480f'],
+      ['kick', (m) => m.kick, 40, 'unit.nm', '#8b3f8f'],
+      ['susp', (m) => (m.suspension / m.travel - 0.5) * 200, 100, '', '#0b7a75'],
     ];
-    rows.forEach(([name, f, max, unit, color, under], i) => {
+    rows.forEach(([key, f, max, unit, color, under], i) => {
+      const name = t(`chart.${key}`);
       const rh = h / rows.length, mid = rh * (i + 0.5);
       g.strokeStyle = '#cfd3cc'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
       const plot = (fn, c, lw) => {
@@ -388,9 +390,9 @@ export class Traces {
       plot(f, color, 1.6);
       const m = this.data.at(-1);
       g.fillStyle = color; g.font = '600 12px system-ui, sans-serif';
-      const val = !m ? '' : name === 'Suspension' ? `${(m.suspension * 1000).toFixed(0)} mm` : f(m).toFixed(name === 'Tilt sensor error' ? 1 : 0) + unit;
+      const val = !m ? '' : key === 'susp' ? `${(m.suspension * 1000).toFixed(0)}${t('unit.mm')}` : f(m).toFixed(key === 'sensor' ? 1 : 0) + (unit ? t(unit) : '');
       g.fillText(`${name} ${val}`, 8, rh * i + 14);
-      if (under && m) { const x = 14 + g.measureText(`${name} ${val}`).width; g.fillStyle = '#8a6413'; g.fillText(`Axle ${under(m).toFixed(1)}°`, x, rh * i + 14); }
+      if (under && m) { const x = 14 + g.measureText(`${name} ${val}`).width; g.fillStyle = '#8a6413'; g.fillText(`${t('chart.axle')} ${under(m).toFixed(1)}${t('unit.deg')}`, x, rh * i + 14); }
     });
   }
 }

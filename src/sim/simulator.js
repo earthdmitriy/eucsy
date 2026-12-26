@@ -7,6 +7,7 @@ import { configure, defaults, derive, sinkForce, sinkStep, wadeForce } from './c
 import { Imu } from './imu.js';
 import { BlackBox } from './incident.js';
 import { Judgement } from './judgement.js';
+import { line } from './line.js';
 import { Balancer, motorLimits } from './motor.js';
 import { Rider } from './rider.js';
 import { Runner } from './runner.js';
@@ -37,6 +38,8 @@ const REFLEX = { start: 0.13, end: 0.06, giveUp: 0.55, patience: 0.8, ahead: 0.0
 /** Off the ground: from what time, s, it counts as a flight; how far he leans, rad, until `settle` s after landing, and for how long after it he fights for his balance harder than usual. */
 const FLIGHT = { from: 0.2, settle: 0.3, lean: 0.15, fight: 0.6 };
 const LEAN_RATE = 1.8; // rad/s, how fast the rider shifts his weight
+/** Careful: Ctrl held. lean: share of the usual lean; rate: share of the usual lean rate; grip, motor: shares of the spare grip and pull; notice, start: how soon he heeds the pedals and the balance reflex; crouch: knees a little more bent than standing, still short of a jump. */
+const CAREFUL = { lean: 0.55, rate: 0.5, grip: 0.55, motor: 0.55, notice: 0.008, start: 0.07, feel: 0.01, crouch: 0.2 };
 const EASE = { from: 0.2, rate: 0.5, raised: 0.3 }; // leaning further out than this, rad, goes slower, rad/s, while the shins meet the pads; faster overloads the motor. raised: once the pedals have come up
 /** Hard braking: he sits back as on a chair and holds the top of the shell with one hand. crouch: how low; from, to: speed at which he sits down and gets up, m/s; hand: pull of the hand, N; lean: how much further back the hand lets him lean without pads, rad; rate, down: how fast he leans, rad/s, and sits down, 1/s: faster would overload the motor */
 const SEAT = { crouch: 1, from: 2, to: 0.9, hand: 250, lean: 0.12, rate: 1.1, down: 3 };
@@ -52,7 +55,7 @@ const INSTEP = { x: -0.015, y: 0.03, r: 0.025 }; // front of the ankle, on the f
 /**
  * The whole ride: terrain, wheel, chassis, suspension, controller, rider.
  * No clock, DOM or global randomness: step() is a pure function of state and input.
- * input: { lean: -1..1, hard: bool (over-lean), crouch: 0..1, extend: bool (straighten the legs; jumps from a crouch), swing: -1|0|1 }
+ * input: { lean: -1..1, hard: bool (over-lean), careful: bool (slower, smaller lean, knees a little more bent, inside the wheel's limit), crouch: 0..1, extend: bool (straighten the legs; jumps from a crouch), swing: -1|0|1 }
  * The arms work on their own; `swing` is there for experiments and is not bound to any control.
  */
 export class Simulator {
@@ -63,8 +66,8 @@ export class Simulator {
     this.world = new World();
     this.t = 0; this.steps = 0;
     this.fallen = false; this.reason = null; this.airTime = 0; this.offTime = 0;
-    this.input = { lean: 0, hard: false, crouch: 0, extend: false, swing: 0 };
-    this.cruise = 0; this.cruiseI = 0; this.hopPhase = 'none'; this.hopT = 0; this.extendHeld = false; this.landed = 9; this.jumped = false; this.sink = 0; this.slip = 0;
+    this.input = { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0 };
+    this.cruise = 0; this.cruiseI = 0; this.hopPhase = 'none'; this.hopT = 0; this.extendHeld = false; this.landed = 9; this.jumped = false; this.sink = 0; this.slip = 0; this.airDrag = 0;
     const effort = clamp((cfg.euc.mass - 16) / 22, 0, 1.6) ** 2 * (cfg.suspension.type === 'rigid' ? 0.3 : 1); // soft suspension swallows part of the push
     this.hop = Object.fromEntries(Object.entries(HOP.light).map(([k, v]) => [k, v + (HOP.heavy[k] - v) * (k === 'rate' ? effort : Math.min(1, effort))]));
     this.squeeze = false;
@@ -251,6 +254,26 @@ export class Simulator {
   }
 
   /**
+   * Lean at which the vertical through his centre of mass meets a point `along` the pedal, rad.
+   * The pedal turns with the shell, so the meeting point moves when the shell pitches.
+   */
+  #leanOver(along) {
+    const { rider: R, chassis: B, wheel: W, cfg } = this, pedalY = cfg.euc.pedalY - cfg.euc.comY;
+    const h = Math.max(0.3, (R.com?.y ?? W.y + 0.55 * cfg.rider.height) - B.toWorld(0, pedalY).y);
+    return Math.atan2(B.x + B.c * along - B.s * pedalY - W.x, h);
+  }
+
+  /**
+   * Without pads he leans only until the weight line reaches the pedal edge. Past that the foot tips
+   * over the edge and the motor is asked for more than the short pedal was meant to allow.
+   * A centimetre stays in hand, so the toes still have a lever.
+   */
+  #pedalEdge() {
+    const { pedalRear, pedalFront } = this.cfg.euc;
+    return { back: this.#leanOver(pedalRear + 0.01), front: this.#leanOver(pedalFront - 0.01) };
+  }
+
+  /**
    * How far he can lean on a climb. Without pads all the drive goes through his toes, and holding a steep climb takes
    * most of their reach. He feels that and leans no further than the pedals can carry.
    */
@@ -276,27 +299,105 @@ export class Simulator {
     return Math.max(SLOPE.least, Math.min(SLOPE.grip * (grip - Math.sin(climb)), SLOPE.motor * (pull - Math.sin(climb))));
   }
 
+  /** Rolling, air and ploughing: the drag of a steady ride, N. Soft ground rolls harder, as the tyre contact does. */
+  #drag() {
+    const surface = this.terrain.surfaceAt(this.wheel.x), mass = this.cfg.euc.mass + this.rider.totalMass;
+    const float = surface.roll > 0.03 ? this.cfg.wheel.float : 1;
+    // Wade slows the wheel; only the wheel's share of the mass turns that into the lean of the whole rider.
+    return surface.roll * float * mass * 9.81 + Math.abs(this.airDrag) + this.wade.force * this.cfg.wheel.mass / mass;
+  }
+
+  /**
+   * Lean that holds speed against drag alone, rad. Air is already in the drag; the wind
+   * also pushes the body back, so the same lean over the axle needs a little more tilt.
+   * A slope asks for more than this, and that lean is his to give.
+   */
+  #dragLean() {
+    const mass = this.cfg.euc.mass + this.rider.totalMass, g = 9.81;
+    return Math.atan(this.#drag() / (mass * g)) + Math.abs(this.airDrag) / (mass * g);
+  }
+
+  /**
+   * Lean that only makes up for the air, rad. The wind pushes the body back, so the
+   * same lean over the axle needs a little more tilt than the force alone would ask.
+   */
+  #airLean() {
+    const mass = this.cfg.euc.mass + this.rider.totalMass, g = 9.81, air = Math.abs(this.airDrag);
+    return Math.atan(air / (mass * g)) + air / (mass * g);
+  }
+
+  /**
+   * Lean the motor can still hold at this speed, rad. Drag already takes its share of the
+   * pull. The setting is added on top of the air, but only as far as the spare pull allows.
+   */
+  #motorLean() {
+    const r = this.cfg.wheel.radius, mass = this.cfg.euc.mass + this.rider.totalMass, g = 9.81;
+    const force = motorLimits(this.cfg.motor, r).torqueAt(Math.abs(this.wheel.w)) / r;
+    const spare = Math.atan(Math.max(0, force - this.#drag()) / (mass * g));
+    return this.#airLean() + Math.min(this.cfg.rider.maxLean, 0.7 * spare);
+  }
+
+  /**
+   * Lean the wheel can still take without spinning, sliding or asking more of the motor than it has, rad.
+   * Careful riding stays inside this, even when he is not looking ahead.
+   */
+  #carefulLimit() {
+    const { terrain, wheel: W, cfg } = this, g = 9.81, mass = cfg.euc.mass + this.rider.totalMass;
+    const climb = Math.atan(terrain.hills(W.x + 0.8) - terrain.hills(W.x - 0.2)), s = terrain.surfaceAt(W.x);
+    const grip = Math.atan(Math.max(0.04, CAREFUL.grip * (s.mu * Math.cos(climb) - Math.max(0, Math.sin(climb)))));
+    const force = motorLimits(cfg.motor, cfg.wheel.radius).torqueAt(Math.abs(W.w)) / cfg.wheel.radius;
+    const pull = Math.atan(Math.max(0.04, CAREFUL.motor * Math.max(0, force - this.#drag()) / (mass * g)));
+    return Math.min(grip, this.#airLean() + pull, cfg.rider.maxLean * CAREFUL.lean + this.#airLean());
+  }
+
+  /**
+   * Speed hold as a rider does it. A lean θ gives a = g tan θ, so a speed error e
+   * closes in time τ with lean e / (g τ). τ is the half-period of his centre of mass
+   * as an inverted pendulum, plus the time to shift through a normal lean. The leftover
+   * drift is taken up over that same τ. The loop still runs on a slope, but the lean
+   * stays within what drag asks: enough to hold a flat ride, not a climb or a descent.
+   */
+  #holdLean(dt) {
+    const v = this.rider.com?.vx ?? this.speed, e = this.cruise - v, g = 9.81;
+    const h = Math.max(0.3, (this.rider.com?.y ?? this.wheel.y + 0.5 * this.cfg.rider.height) - this.wheel.y);
+    const tau = Math.PI * Math.sqrt(h / g) + this.cfg.rider.maxLean / LEAN_RATE;
+    const kp = 1 / (g * tau), ki = kp / tau, drag = this.#dragLean();
+    const dir = Math.sign(this.cruise) || Math.sign(v) || 1;
+    // Drag is the lean he already needs. The loop only trims around it, so a change of
+    // speed or of ground does not unwind that lean and then spend seconds finding it again.
+    this.cruiseI = clamp(this.cruiseI + e * ki * dt, -drag, drag);
+    // Forward he may lean as far as drag asks. Back he only comes upright: leaning
+    // further is braking, and a descent is not something this loop is there to hold.
+    const lean = dir * drag + kp * e + this.cruiseI;
+    return dir > 0 ? clamp(lean, 0, drag) : clamp(lean, -drag, 0);
+  }
+
   /** Turn player intent into rider targets. */
   #intent(dt) {
     const { rider: R, input: I, cfg } = this, v = this.speed;
     let lean;
     if (Math.abs(I.lean) > 0.01) {
-      lean = clamp(I.lean * (I.hard ? cfg.rider.hardLean : cfg.rider.maxLean), -cfg.euc.leanBack - (this.holding && !cfg.euc.pads ? SEAT.lean : 0), cfg.euc.leanForward);
+      // The setting is the lean he adds to go faster. Air already asks for its own lean,
+      // so at speed the same setting still leaves him something to accelerate with.
+      const want = I.hard ? cfg.rider.hardLean : cfg.rider.maxLean;
+      lean = I.lean > 0 ? this.#airLean() + want : I.lean * want;
+      if (I.lean > 0 && !I.hard) lean = Math.min(lean, this.#motorLean());
+      if (I.careful) lean = clamp(lean, -this.#carefulLimit(), this.#carefulLimit());
+      lean = clamp(lean, -cfg.euc.leanBack - (this.holding && !cfg.euc.pads ? SEAT.lean : 0), cfg.euc.leanForward);
       this.cruise = Math.abs(v) < 0.8 ? 0 : v; this.cruiseI = 0;
-    } else if (cfg.rider.holdSpeed) {
-      // Steer by the speed of the body, not the wheel: the wheel first moves the wrong way
-      // when a lean starts, and chasing that would make the ride oscillate.
-      const e = this.cruise - (R.com?.vx ?? v);
-      this.cruiseI = clamp(this.cruiseI + e * dt * 0.02, -0.25, 0.25);
-      lean = clamp(0.09 * e + this.cruiseI, -0.24, 0.24);
-    } else lean = 0;
+    } else if (cfg.rider.holdSpeed) lean = this.#holdLean(dt);
+    else lean = 0;
 
     // What he sees ahead limits what the player can make him do. Shift overrides it.
     const plan = this.judgement.look();
     lean = Math.max(Math.min(lean, plan.cap), I.lean < 0 ? Math.min(plan.floor, 1.5 * plan.floor) : plan.floor); // told to brake, he brakes harder, but still within the grip
 
     if (cfg.euc.pads && !I.hard && v > -0.5) { this.slopeCap = this.#slopeLimit(); lean = Math.min(lean, this.slopeCap); } else this.slopeCap = Infinity;
-    if (!cfg.euc.pads && !I.hard && v > -0.5 && R.com) lean = Math.min(lean, this.#toeLimit());
+    if (I.careful && v > -0.5) lean = clamp(lean, -this.#carefulLimit(), Math.min(lean, this.#carefulLimit()));
+    if (!cfg.euc.pads && !I.hard && R.com) {
+      const edge = this.#pedalEdge();
+      lean = clamp(lean, edge.back, Math.min(lean, v > -0.5 ? this.#toeLimit() : Infinity, edge.front));
+    }
 
     // Raised pedals tip the rider back, and the rider gives way. Over-leaning pushes through it.
     const rise = -this.balancer.setpoint; // nose-up positive
@@ -314,8 +415,10 @@ export class Simulator {
     // He pulls himself down by the grip of his legs, faster than he would fall.
     const saving = this.#reflex(dt);
     if (saving) lean = clamp(lean - saving * REFLEX.back, -0.3, 0.3);
+    if (!cfg.euc.pads && !I.hard && R.com) { const edge = this.#pedalEdge(); lean = clamp(lean, edge.back, edge.front); }
 
     let crouch = 0.1 + 0.77 * Math.max(I.crouch, plan.crouch), crouchRate = crouch > R.crouch ? 4.4 : 2.5, power = 1, straight = 0, brace = 1;
+    if (I.careful) crouch = Math.max(crouch, CAREFUL.crouch); // knees a little more bent, so the stance shows and bumps are softer
     const extend = I.extend || plan.extend, pressed = extend && !this.extendHeld;
     this.extendHeld = extend;
     this.hopT += dt;
@@ -353,7 +456,11 @@ export class Simulator {
     // Legs clamp the shell for any quick move, and relax once it is over.
     this.squeeze = this.hopPhase !== 'none' || Math.abs(R.crouch - crouch) > 0.02;
     const back = I.lean < 0 && v > 0.5 && !this.seated && !saving && this.hopPhase === 'none';
-    return { lean, back, hold: this.seated ? { ...this.#handle, side: 1 } : null, hop: this.hopPhase, strength: this.hopPhase === 'push' ? this.hop.strength : 1, leanRate: saving ? REFLEX.rate : this.seated ? SEAT.rate : this.heedV !== null ? LIMIT.ease : Math.abs(lean) > cfg.rider.maxLean && R.leanTarget * Math.sign(lean) > EASE.from ? (Math.abs(rise) > LIMIT.notice ? EASE.raised : EASE.rate) : this.slopeCap < Infinity && I.lean > 0 && lean > R.leanTarget ? SLOPE.rate : this.#leanRate(lean), crouch, crouchRate, power, straight, brace, swing: saving ? -saving : this.#risk() || I.swing };
+    const full = cfg.rider.maxLean + (I.lean > 0 ? this.#airLean() : 0);
+    // Raised pedals: come off a large lean quickly, then settle at the slow ease that holds the limit.
+    const heedRate = this.heedV === null ? 0 : R.leanTarget - lean > 0.06 ? LEAN_RATE : LIMIT.ease;
+    const rate = saving ? REFLEX.rate : this.seated ? SEAT.rate : this.heedV !== null ? heedRate : Math.abs(lean) > full && R.leanTarget * Math.sign(lean) > EASE.from ? (Math.abs(rise) > LIMIT.notice ? EASE.raised : EASE.rate) : this.slopeCap < Infinity && I.lean > 0 && lean > R.leanTarget ? SLOPE.rate : this.#leanRate(lean);
+    return { lean, back, hold: this.seated ? { ...this.#handle, side: 1 } : null, hop: this.hopPhase, strength: this.hopPhase === 'push' ? this.hop.strength : 1, leanRate: I.careful && !saving ? rate * CAREFUL.rate : rate, crouch, crouchRate, power, straight, brace, swing: saving ? -saving : this.#risk() || I.swing };
   }
 
   /**
@@ -365,7 +472,7 @@ export class Simulator {
     const dir = Math.sign(v), speed = (this.rider.com?.vx ?? v) * dir;
     if (lean * dir <= 0 || Math.abs(v) < 0.5) { this.heedV = null; return lean; }
     if (this.heedV === null) {
-      if (up < LIMIT.notice) return lean;
+      if (up < (this.input.careful ? CAREFUL.notice : LIMIT.notice)) return lean;
       this.heedV = speed;
       this.heedLean = this.rider.leanTarget * dir * 0.85; // a first, gentle easing off
     }
@@ -403,13 +510,13 @@ export class Simulator {
     const e = -this.chassis.a - this.balancer.setpoint;
     const on = this.airTime < 0.02 && !['push', 'carry', 'reach'].includes(this.hopPhase); // a push-off is no loss of balance
     // Felt through the feet with a short delay: how far the pedals tilt, and how fast they are going.
-    this.feel += (e - this.chassis.w * REFLEX.ahead - this.feel) * Math.min(1, dt / 0.02);
+    this.feel += (e - this.chassis.w * REFLEX.ahead - this.feel) * Math.min(1, dt / (this.input.careful ? CAREFUL.feel : 0.02));
     // The body can also go over while the pedals still look level, say when the tyre slides.
     const R = this.rider, past = R.lean - R.leanTarget, going = Math.sign(R.leanRate);
     this.over = on && this.hopPhase === 'none' && past * going > 0 && Math.abs(R.leanRate) > 0.5 ? Math.abs(past) : 0;
     if (!this.saving) {
       if (this.over > REFLEX.lean) { this.saving = going; this.saveT = 0; this.calm = 0; this.saves++; return this.saving; }
-      if (on && Math.abs(this.feel) > REFLEX.start) { this.saving = Math.sign(this.feel); this.saveT = 0; this.calm = 0; this.saves++; }
+      if (on && Math.abs(this.feel) > (this.input.careful ? CAREFUL.start : REFLEX.start)) { this.saving = Math.sign(this.feel); this.saveT = 0; this.calm = 0; this.saves++; }
       return this.saving;
     }
     if (this.airTime < 0.02) this.saveT += dt; // he waits for the ground before he gives up
@@ -479,17 +586,17 @@ export class Simulator {
     if (now) { this.trouble ??= now; this.troubleAge = 0; } else if ((this.troubleAge += dt) > 0.5) this.trouble = null;
     const fresh = this.landed < FLIGHT.fight, tipped = Math.abs(pitch) > (fresh ? 0.85 : 0.55); // fresh from a flight he fights for it longer
     let why = null;
-    if (tipped && this.trouble === 'slip') why = 'The tyre lost grip and spun out from under you';
-    else if (tipped) why = overload ? 'Motor overloaded: it had no torque left to hold you up' : pitch > 0 ? 'The wheel pitched forward' : 'The wheel pitched back';
-    else if (hit) why = `${this.trouble === 'slip' ? 'The tyre lost grip, then ' : overload ? 'Motor overloaded, then ' : ''}${hit[0]} hit the ground`;
-    else if (this.offTime > 0.08) why = 'Your feet left the pedals';
-    else if (Math.abs(this.rider.lean) > 0.95) why = this.rider.lean > 0 ? 'You fell forward' : 'You fell backward';
+    if (tipped && this.trouble === 'slip') why = line('say.slip');
+    else if (tipped) why = overload ? line('say.overload') : pitch > 0 ? line('say.pitchFwd') : line('say.pitchBack');
+    else if (hit) why = line(this.trouble === 'slip' ? 'say.bodyHitSlip' : overload ? 'say.bodyHitOverload' : 'say.bodyHit', { part: hit[0] });
+    else if (this.offTime > 0.08) why = line('say.feetOff');
+    else if (Math.abs(this.rider.lean) > 0.95) why = this.rider.lean > 0 ? line('say.fellFwd') : line('say.fellBack');
     // The rider gives up before the wheel is on its side: when saving it clearly does not work.
     // A kerb jolts the pedals for an instant and is no reason to jump; danger that lasts is.
     const felt = Math.abs(this.feel), heading = Math.abs(this.rider.lean + this.rider.leanRate * 0.31);
     this.doom = this.airTime < 0.02 && (felt > REFLEX.giveUp || heading > REFLEX.topple || this.over > REFLEX.leanOut) ? this.doom + dt : 0;
     if (!why && this.saving && (this.doom > (fresh ? 3 : 1) * REFLEX.sure || (this.saveT > REFLEX.patience && felt > REFLEX.start))) {
-      why = this.trouble === 'slip' ? 'The tyre lost grip and spun out from under you' : overload || this.trouble ? 'Motor overloaded: it had no torque left to hold you up' : this.saving > 0 ? 'The wheel pitched forward' : 'The wheel pitched back';
+      why = this.trouble === 'slip' ? line('say.slip') : overload || this.trouble ? line('say.overload') : this.saving > 0 ? line('say.pitchFwd') : line('say.pitchBack');
     }
     if (why) this.leaveWheel(why);
   }
@@ -497,7 +604,7 @@ export class Simulator {
   /** The ride is over: motor off, and the rider carries on on foot. */
   leaveWheel(why) {
     this.fallen = true;
-    const { headline, why: steps, tip } = this.box.explain(why[0].toUpperCase() + why.slice(1));
+    const { headline, why: steps, tip } = this.box.explain(why);
     this.reason = headline; this.why = steps; this.tip = tip;
     this.fellAt = this.wheel.x;
     this.exitSpeed = this.rider.com?.vx ?? this.speed;

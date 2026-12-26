@@ -31,7 +31,7 @@
 - Torque per amp and back-EMF both grow with motor diameter, so a wider motor pulls harder and spins slower. It is trimmed if it does not fit the tyre.
 - Drive torque is capped by motor power at speed, and by the battery at any speed: `k·ω·i + r·i² ≤ 95% of battery power`. Braking is not capped by power.
 - Tyre stiffness grows with the square of the diameter. Levers scale with the wheel.
-- Lean is capped by what pedals can push back, plus an allowance for pads.
+- Lean is capped by what pedals can push back, plus an allowance for pads. Without pads the rider leans only until the vertical through his weight reaches the pedal edge, unless Shift is held.
 
 | Preset | Wheel | Mass | Peak torque | Power | Free spin | Travel | Levels off at |
 |---|---|---|---|---|---|---|---|
@@ -142,6 +142,7 @@ stiff by geometry, and a kerb at speed is over in about 30 ms. Softer muscles di
   Measured: 5 to 9 km/h gets up, 14 km/h mostly stalls or falls, 18 km/h always falls. This matches the user's own riding experience.
 - Holding 30° uses 86% of the reach of the toes on 22 cm pedals. Leaning on as on the flat would topple him over them, so he feels the limit
   (`#toeLimit`). It uses the slope under the wheel, which stands in for the pressure he would feel.
+- Without pads he also stops leaning once the vertical through his weight reaches the pedal edge (`#pedalEdge`). Past that the foot tips over the edge. Short pedals exist so that he cannot load the motor past that.
 
 ## Tyre width
 
@@ -268,7 +269,7 @@ What was measured, and what came out:
 - **Loss of grip on stones** comes out of the load on the tyre, not from a formula of speed. With plain friction it does not show: the average load stays the weight, so the average grip does too. The tread therefore gets its hold back only with a delay (time constant 0.03 s). With 0.02 s the loss was small, with 0.05 s a rigid wheel could not ride gravel at 25 km/h. A delay per metre rolled instead of per second gave hardly any effect of speed.
 - It applies everywhere. On smooth ground the load is steady, so nothing changes there.
 - **Rock** has grip 1.0: with 0.95 and stones a 30° climb failed every other time.
-- **Uphill bet** stays on asphalt: on rock its 28° climb was too much for the City+ motor at 10 to 18 km/h.
+- **Uphill bet** is 100 m of bare rock at 30°. City+ climbs it at a middle speed and fails if the key is held. At 32° the same rock climb slips or overloads.
 - **Mud made by rain** is shallower than a mud pit. With the deep one a wet trail stopped nearly every ride within 50 m.
 - All figures are estimates.
 

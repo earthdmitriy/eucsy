@@ -15,6 +15,7 @@ function trouble(v, kind) {
   if (kind === 'ice') { const ice = { name: 'ice', mu: 0.05, roll: 0.01 }; s.terrain.surfaceAt = () => ice; }
   if (kind === 'knock') for (const b of [s.wheel, s.chassis]) b.vx -= 0.35 * v + 0.5;
   s.input.lean = kind === 'knock' ? 0 : 1;
+  s.input.hard = kind === 'motor'; // a normal lean eases to what the motor can still hold
   const until = s.t + 4;
   while (s.t < until && !s.fallen) s.step();
   return s;
@@ -105,14 +106,16 @@ test('FR-039: a fall names what started it, in order', (t) => {
   chunk.X.splice(k, cut, ...rock.pts.map((p) => p[0])); chunk.Y.splice(k, cut, ...rock.pts.map((p) => p[1]));
   chunk.items.push(rock);
   while (s.t < 20 && !s.fallen) { s.input.lean = 1; s.input.hard = true; s.step(); }
-  t.diagnostic([s.reason, ...s.why, s.tip].join(' | '));
-  assert.match(s.reason, /^A rock at \d+ km\/h threw you off balance$/);
-  assert.match(s.why[0], /10 cm rock .* times its normal load/);
+  t.diagnostic([s.reason.key, ...s.why.map((w) => w.key), s.tip.key].join(' | '));
+  assert.equal(s.reason.key, 'say.threwBalance');
+  assert.equal(s.reason.vars.name.kind, 'rock');
+  assert.equal(s.why[0].vars.name.sizeCm, 10);
+  assert.ok(s.why[0].key.startsWith('say.hit'));
   assert.ok(s.why.length >= 2 && s.tip);
 
   // On flat ground with a weak motor nothing was hit, and nothing is blamed.
   const weak = new Simulator({ terrain: { roughness: 0 }, motor: { maxCurrent: 40 } });
   while (weak.t < 20 && !weak.fallen) { weak.input.lean = 1; weak.input.hard = true; weak.step(); }
-  assert.match(weak.reason, /overloaded/);
-  assert.ok(!weak.why.some((w) => /hit|flew/.test(w)));
+  assert.match(weak.reason.key, /overload/);
+  assert.ok(!weak.why.some((w) => /hit|flight/.test(w.key)));
 });

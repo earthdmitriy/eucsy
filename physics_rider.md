@@ -80,10 +80,13 @@ These run by themselves, with a small delay as in a person.
 | More tilt, or the body going past the lean he wanted | Throws his weight the other way, bends the knees |
 | Pedals rising | Eases off to a speed the motor can hold (not with Shift) |
 | A steep climb | Leans less, so tyre and motor keep something in reserve. He does **not** feel how much torque is missing at speed |
+| No pads | Leans only until the vertical through his weight reaches the pedal edge. Short pedals are there so he cannot load the motor past that |
 | Thrown into the air | Stays with the wheel, prepares to land, fights for balance after landing |
 | Saving it clearly fails | Jumps off |
 
-**Awareness** (how far ahead he looks) and **experience** (what he knows to do) add braking, hopping, ducking and care on slippery ground. Difficulty levels limit the awareness. He cannot see what lies under snow, grass or water.
+**Awareness** (how far ahead he looks) and **experience** (what he knows to do) add braking, hopping, ducking and care on slippery ground. While → is held he stands upright instead of braking. Difficulty levels limit the awareness. He cannot see what lies under snow, grass or water.
+
+**Careful** (Ctrl) is the player's own caution: he leans slower and less, bends his knees a little more, stays inside the grip and the pull the wheel still has, and reacts sooner. The bent knees soak up bumps. That is what keeps a wheel from digging into dirt or mud and from overloading on a slope.
 
 ## After a fall
 

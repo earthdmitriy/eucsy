@@ -20,15 +20,13 @@ export const SURFACES = {
 };
 
 /** What the ground is made of where nothing else lies. */
-export const GROUNDS = {
-  road: 'Asphalt', gravel: 'Gravel road', trail: 'Forest trail: packed earth and roots', meadow: 'Meadow: short grass on soil', stone: 'Bare rock', beach: 'Beach: damp sand',
-};
+export const GROUNDS = { road: 1, gravel: 1, trail: 1, meadow: 1, stone: 1, beach: 1 };
 
 /** Tread patterns: what they do to the grip on hard ground, on loose ground (dirt, sand, mud, snow, grass) and on ice, and the extra rolling resistance of the knobs. */
 export const TREADS = {
-  road: { name: 'Road: slick, best on asphalt', hard: 1.05, soft: 0.75, ice: 0.9, roll: 0 },
-  mixed: { name: 'Mixed: a bit of everything', hard: 1, soft: 1, ice: 1, roll: 0.002 },
-  offroad: { name: 'Off-road: knobs for loose ground', hard: 0.94, soft: 1.3, ice: 1.1, roll: 0.008 },
+  road: { hard: 1.05, soft: 0.75, ice: 0.9, roll: 0 },
+  mixed: { hard: 1, soft: 1, ice: 1, roll: 0.002 },
+  offroad: { hard: 0.94, soft: 1.3, ice: 1.1, roll: 0.008 },
 };
 
 /**
@@ -68,25 +66,19 @@ export function wadeForce(surface, cover, depth, v, viscosity = 1, wide = 1) {
   return viscosity * ((surface.thick ?? 0) * s / wide + (c ? TYRE.width * wide * depth * (c.firm * Math.min(1, s / 0.3) + c.thick * s + c.dense * s * s) : 0));
 }
 
-export const SUSPENSIONS = {
-  rigid: 'Rigid',
-  linear: 'Linear sliders',
-  trailing: 'Trailing lever (axle turns)',
-  leading: 'Leading lever (axle turns)',
-  fourbar: 'Four-bar lever (axle stays level)',
-};
+export const SUSPENSIONS = { rigid: 1, linear: 1, trailing: 1, leading: 1, fourbar: 1 };
 
 /** Where and when the ride takes place. Only rain changes the physics; lying snow and puddles are terrain settings. */
-export const PLACES = { hills: 'Open hills', park: 'Park', suburb: 'Suburb', city: 'City', works: 'City with road works', mountains: 'Mountains', forest: 'Forest' };
-export const WEATHERS = { clear: 'Clear', clouds: 'Cloudy', rain: 'Rain', snowfall: 'Snowfall', fog: 'Fog' };
-export const TIMES = { day: 'Day', sunset: 'Sunset', night: 'Night' };
+export const PLACES = { hills: 1, park: 1, suburb: 1, city: 1, works: 1, mountains: 1, forest: 1 };
+export const WEATHERS = { clear: 1, clouds: 1, rain: 1, snowfall: 1, fog: 1 };
+export const TIMES = { day: 1, sunset: 1, night: 1 };
 
 
 export function defaults() {
   return {
     dt: 0.001,
     scene: { place: 'hills', weather: 'clear', time: 'day' },
-    terrain: { seed: 'euc', roughness: 0.3, obstacles: true, dirt: false, sand: false, kerbs: false, potholes: false, overhead: false, ice: false, snow: false, water: false, grass: false, gravel: false, mixed: true,
+    terrain: { seed: 'euc', roughness: 0.3, maxSteep: 27, obstacles: true, dirt: false, sand: false, kerbs: false, potholes: false, overhead: false, ice: false, snow: false, water: false, grass: false, gravel: false, mixed: true,
       dirtMu: SURFACES.dirt.mu, sandMu: SURFACES.sand.mu, iceMu: SURFACES.ice.mu, snowDepth: 0.2, waterDepth: 0.1, grassHeight: 0.25, viscosity: 1, flatStart: 25, ground: 'road', patches: 0.3, track: null },
     wheel: {}, // worked out by derive()
     // Wheel in inches over the tyre; mass is the whole EUC; both heights are with the suspension relieved,

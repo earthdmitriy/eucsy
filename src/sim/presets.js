@@ -20,10 +20,10 @@ const wheel = (euc, pads, motor, suspension) => ({
 });
 const base = defaults();
 export const PRESETS = {
-  city: { name: 'City: 14″ commuter, no suspension or pads', set: wheel([14, 16, 0.32, 0.15, 0.22, 2.5, 'road'], false, [0.25, 2000, 5000, 67, 1.1, 140, 0.55, 0.6], ['rigid', base.suspension.travel, base.suspension.stiffness, base.suspension.damping]) },
-  cityPlus: { name: 'City+: 15″, compact but powerful', set: wheel([15, 30, 0.36, 0.2, 0.27, 2.5, 'mixed'], true, [0.28, 6000, 10000, 101, 0.67, 300, 0.7, 0.75], ['linear', 0.08, 38000, 1800]) },
-  offroad: { name: 'Offroad: 16″, long travel, steep climbs', set: wheel([16, 40, 0.5, 0.24, 0.32, 3, 'offroad'], true, [0.3, 10000, 15000, 134, 1.17, 250, 0.7, 0.75], ['linear', 0.13, 27000, 1800]) },
-  road: { name: 'Road: 18″, 150 km/h free spin', set: wheel([18, 50, 0.52, 0.2, 0.32, 3, 'road'], true, [0.34, 20000, 25000, 168, 0.775, 330, 0.7, 0.75], ['linear', 0.09, 38000, 2400]) },
+  city: { set: wheel([14, 16, 0.32, 0.15, 0.22, 2.5, 'road'], false, [0.25, 2000, 5000, 67, 1.1, 140, 0.55, 0.6], ['rigid', base.suspension.travel, base.suspension.stiffness, base.suspension.damping]) },
+  cityPlus: { set: wheel([15, 30, 0.36, 0.2, 0.27, 2.5, 'mixed'], true, [0.28, 6000, 10000, 101, 0.67, 300, 0.7, 0.75], ['linear', 0.08, 38000, 1800]) },
+  offroad: { set: wheel([16, 40, 0.5, 0.24, 0.32, 3, 'offroad'], true, [0.3, 10000, 15000, 134, 1.17, 250, 0.7, 0.75], ['linear', 0.13, 27000, 1800]) },
+  road: { set: wheel([18, 50, 0.52, 0.2, 0.32, 3, 'road'], true, [0.34, 20000, 25000, 168, 0.775, 330, 0.7, 0.75], ['linear', 0.09, 38000, 2400]) },
 };
 
 export const applyPreset = (cfg, key) => { for (const [path, v] of Object.entries(PRESETS[key].set)) set(cfg, path, v); return cfg; };

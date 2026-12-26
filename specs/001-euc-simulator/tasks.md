@@ -60,7 +60,8 @@
 
 - [x] T024 [US3] Standing knee bend and soft knees in `src/sim/rider.js` (FR-024)
 - [x] T025 [US1] Voltage and winding motor model, speed and torque pedal rise in `src/sim/motor.js`, warning in `src/ui/main.js` (FR-006, FR-007)
-- [x] T026 [US3] ↓ or Ctrl to crouch, ↑ or Space to extend and jump in `src/sim/simulator.js`, `src/ui/controls.js` (FR-025)
+- [x] T026 [US3] ↓ or C to crouch, ↑ or Space to extend and jump in `src/sim/simulator.js`, `src/ui/controls.js` (FR-025)
+- [x] T050 Careful modifier on Ctrl: slower smaller lean, knees a little more bent, inside the wheel limit, sooner reactions (FR-050)
 - [x] T027 [US3] Angled front pad and ankle pads in `src/sim/simulator.js`, `src/ui/render.js` (FR-026, FR-027)
 - [x] T028 [US1] Ankle torque limited by the foot, one-way leg grip in `src/sim/rider.js`, `src/sim/simulator.js`
 - [x] T029 [US1] Motor off after a fall in `src/sim/motor.js`, `src/sim/simulator.js` (FR-028)

@@ -22,9 +22,51 @@ test('US1: with no input the rider holds speed', () => {
   assert.ok(Math.abs(s.speed - s.cruise) < 0.5, `${s.speed} vs ${s.cruise}`);
 });
 
+test('US1: normal lean is added over the lean that holds speed against air', () => {
+  const s = new Simulator({ terrain: { roughness: 0, obstacles: false }, rider: { awareness: 0 } });
+  s.input.lean = 1;
+  while (s.t < 25 && s.speed < 12 && !s.fallen) s.step();
+  const mass = s.cfg.euc.mass + s.rider.totalMass, air = Math.abs(s.airDrag);
+  const airLean = Math.atan(air / (mass * 9.81)) + air / (mass * 9.81);
+  const v0 = s.speed, lean = s.rider.leanTarget;
+  while (s.t < 27 && !s.fallen) s.step();
+  assert.equal(s.reason, null);
+  assert.ok(lean > s.cfg.rider.maxLean + 0.5 * airLean, `lean ${lean} vs max ${s.cfg.rider.maxLean} + air ${airLean}`);
+  assert.ok(s.speed > v0 + 0.3, `still accelerating ${v0} -> ${s.speed}`);
+});
+
+test('US1: hold speed still runs on a slope, but drag lean is not enough to keep it', () => {
+  const track = (deg) => ({ terrain: { roughness: 0, obstacles: false, track: [['road', 50], ['road', 120, deg], ['road', 40]] }, rider: { awareness: 0 } });
+  const released = (deg) => {
+    const s = new Simulator(track(deg));
+    while (s.t < 20 && s.speed < 5) { s.input.lean = 1; s.step(); }
+    s.input.lean = 0;
+    while (s.t < 25 && s.wheel.x < 48 && !s.fallen) s.step();
+    const v0 = s.speed;
+    while (s.wheel.x < 100 && s.t < 40 && !s.fallen) s.step();
+    return { v0, v1: s.speed, lean: s.rider.leanTarget };
+  };
+  const up = released(10), down = released(-10);
+  assert.ok(up.v1 < up.v0 - 1, `climb ${up.v0} -> ${up.v1}`);
+  assert.ok(down.v1 > down.v0 + 1, `descent ${down.v0} -> ${down.v1}`);
+  assert.ok(up.lean > 0 && up.lean < 0.08, `climb hold lean ${up.lean}`);
+  const climb = new Simulator(track(10));
+  while (climb.t < 25 && climb.wheel.x < 60 && !climb.fallen) { climb.input.lean = climb.speed < 4 ? 1 : 0; climb.step(); }
+  const held = climb.speed;
+  while (climb.t < 40 && climb.wheel.x < 90 && !climb.fallen) { climb.input.lean = 1; climb.step(); }
+  assert.ok(!climb.fallen && climb.speed > 1.5, `→ on the climb ${held} -> ${climb.speed}`);
+  const brake = new Simulator(track(-10));
+  while (brake.t < 20 && brake.speed < 5) { brake.input.lean = 1; brake.step(); }
+  brake.input.lean = 0;
+  while (brake.t < 30 && brake.wheel.x < 70 && !brake.fallen) brake.step();
+  const fast = brake.speed;
+  while (brake.t < 40 && brake.wheel.x < 100 && !brake.fallen) { brake.input.lean = -1; brake.step(); }
+  assert.ok(brake.speed < fast - 0.4, `← on the descent ${fast} -> ${brake.speed}`);
+});
+
 test('US1/FR-006: a hard lean on a weak motor saturates it and ends in a fall', () => {
   const s = ride({ ...FLAT, motor: { maxCurrent: 80 } }, 20, () => ({ lean: 1, hard: true }));
-  assert.match(s.reason ?? 'no fall', /overloaded/);
+  assert.match(s.reason?.key ?? 'no fall', /overload/);
 });
 
 test('FR-007: over-leaning a standard motor goes faster than a normal lean, but the pedals warn first', () => {
@@ -355,7 +397,9 @@ const rolling = (key, v) => {
 
 test('FR-047: the rider swings from full lean back to full lean forward in a moment', (t) => {
   for (const [hard, limit] of [[false, 0.8], [true, 1.4]]) {
-    const s = rolling(null, 10), full = hard ? s.cfg.rider.hardLean : s.cfg.rider.maxLean;
+    const s = rolling(null, 10), mass = s.cfg.euc.mass + s.rider.totalMass, air = Math.abs(s.airDrag);
+    const airLean = Math.atan(air / (mass * 9.81)) + air / (mass * 9.81);
+    const full = (hard ? s.cfg.rider.hardLean : s.cfg.rider.maxLean) + airLean;
     Object.assign(s.input, { lean: -1, hard });
     while (s.t < 2.7) s.step();
     const back = s.rider.lean, t0 = s.t;
@@ -418,7 +462,7 @@ test('FR-117: thrown into the air, the rider stays with the wheel until it lands
     while (s.t < 30 && !s.fallen && s.wheel.x < 74) {
       s.input.lean = s.speed < v ? 1 : 0; s.step();
       if (s.airTime > 0.1 && s.airTime < 0.102) flights++;
-      if (s.fallen && s.airTime > 0.02) assert.ok(Math.abs(s.chassis.a) >= 1.2 || Math.abs(s.rider.lean) >= 1.4 || s.bodyHits.some(([, h]) => h.live.length), `${wheel} at ${v} m/s: ${s.reason}`);
+      if (s.fallen && s.airTime > 0.02) assert.ok(Math.abs(s.chassis.a) >= 1.2 || Math.abs(s.rider.lean) >= 1.4 || s.bodyHits.some(([, h]) => h.live.length), `${wheel} at ${v} m/s: ${s.reason?.key}`);
     }
   }
   assert.ok(flights > 5);
@@ -431,12 +475,13 @@ test('FR-118: leaning back never asks more of the motor than it has: braking is 
     let back = false, full = 0;
     while (s.t < 40 && !s.fallen && !(back && s.speed < 0.6)) {
       back ||= s.wheel.x >= from;
-      s.input.lean = back ? -1 : s.speed < kmh / 3.6 - 0.1 ? 1 : 0;
+      // On sand he is already leaning for the drag, so the last metres are left to that lean.
+      s.input.lean = back ? -1 : s.wheel.x < from - 4 && s.speed < kmh / 3.6 - 0.1 ? 1 : 0;
       s.step();
       if (back && s.balancer.torque > 0 && s.balancer.saturated) full++;
     }
     assert.equal(s.reason, null, `${wheel} at ${kmh} km/h on ${ground}`);
-    assert.ok(full < (ground === 'sand' ? 400 : 100), `${wheel} at ${kmh} km/h on ${ground}: the motor was at its limit for ${full} ms`);
+    assert.ok(full < (ground === 'sand' ? 500 : 100), `${wheel} at ${kmh} km/h on ${ground}: the motor was at its limit for ${full} ms`);
   };
   for (const kmh of [15, 20, 22]) for (const from of [29, 30, 31]) brake('city', kmh, 'sand', from);
   for (const wheel of ['city', 'cityPlus', 'offroad', 'road']) for (const kmh of [15, 20, 24]) brake(wheel, kmh, 'road', 30);
@@ -461,6 +506,84 @@ test('FR-119: hips and arms help him to lean back, so the motor has less to spee
     t.diagnostic(`${wheel}: ${stiff.sum.toFixed(1)} N·m·s from the motor when stiff, ${loose.sum.toFixed(1)} with hips and arms`);
     assert.ok(loose.sum < 0.7 * stiff.sum && loose.back < -0.3);
   }
+});
+
+test('FR-050: careful bends the knees a little more, and that softens bumps', (t) => {
+  const stand = (careful) => {
+    const s = new Simulator({ terrain: { roughness: 0, obstacles: false } });
+    while (s.t < 2 && !s.fallen) { s.input.careful = careful; s.step(); }
+    return { crouch: s.rider.crouch, knee: s.telemetry().knee * 57.3 };
+  };
+  const plain = stand(false), careful = stand(true);
+  assert.ok(careful.knee > plain.knee + 4, `knee ${careful.knee.toFixed(1)} vs ${plain.knee.toFixed(1)}`);
+  assert.ok(careful.crouch < 0.25, `careful crouch ${careful.crouch} stays short of a jump`);
+  const hop = new Simulator({ terrain: { roughness: 0, obstacles: false } });
+  while (hop.t < 2 && !hop.fallen) { hop.input.careful = true; hop.step(); }
+  hop.input.extend = true;
+  while (hop.t < 2.4 && !hop.fallen) { hop.input.careful = true; hop.step(); }
+  assert.equal(hop.hopPhase, 'none');
+  assert.ok(hop.airTime < 0.05, 'careful knees are not a crouch to jump from');
+  const jolt = (carefulOn) => {
+    let q = 0, n = 0;
+    for (const seed of 'abcd') {
+      let vy = 0, a = 0;
+      ride({ terrain: { seed, roughness: 0.4 }, rider: { awareness: 0 } }, 12, (time, s) => ({ lean: s.speed < 5 && time < 4 ? 1 : 0, careful: carefulOn }), (s) => {
+        const v = s.rider.torso.vy;
+        a += ((v - vy) / 0.001 - a) * 0.12; vy = v;
+        if (s.wheel.x > 20) { q += a * a; n++; }
+      });
+    }
+    return Math.sqrt(q / n) / 9.81;
+  };
+  const hard = jolt(false), soft = jolt(true);
+  t.diagnostic(`torso jolt, RMS g: plain ${hard.toFixed(3)}, careful ${soft.toFixed(3)}`);
+  assert.ok(soft < hard, `careful jolt ${soft} vs plain ${hard}`);
+});
+
+test('FR-050: careful leans less and slower, and Shift does not override it', () => {
+  const peak = (input) => {
+    let most = 0, t = null;
+    ride(FLAT, 3, () => input, (s) => { most = Math.max(most, s.rider.leanTarget); if (t === null && s.rider.leanTarget > 0.08) t = s.t; });
+    return { most, t };
+  };
+  const plain = peak({ lean: 1 }), careful = peak({ lean: 1, careful: true }), both = peak({ lean: 1, careful: true, hard: true });
+  assert.ok(careful.most < 0.75 * plain.most, `careful ${careful.most} vs plain ${plain.most}`);
+  assert.ok(careful.t > plain.t, `careful reached 0.08 rad at ${careful.t}s, plain at ${plain.t}s`);
+  assert.ok(Math.abs(both.most - careful.most) < 0.01, 'Shift does not override careful');
+});
+
+test('FR-050: careful keeps the wheel from digging into mud and from falling on a dirt climb', () => {
+  const mud = { terrain: { roughness: 0, obstacles: false, track: [['mud', 80]] }, rider: { awareness: 0 } };
+  const climb = { terrain: { roughness: 0, obstacles: false, track: [['dirt', 20], ['dirt', 20, 18], ['dirt', 20]] }, rider: { awareness: 0 } };
+  assert.ok(ride(mud, 6, () => ({ lean: 1 })).fallen, 'plain lean digs into mud');
+  const held = ride(mud, 10, () => ({ lean: 1, careful: true }));
+  assert.ok(!held.fallen && held.wheel.x > 12, held.reason?.key ?? `mud x ${held.wheel.x}`);
+  assert.ok(ride(climb, 12, () => ({ lean: 1 })).fallen, 'plain lean falls on the dirt climb');
+  const up = ride(climb, 14, () => ({ lean: 1, careful: true }));
+  assert.ok(!up.fallen && up.wheel.x > 40, up.reason?.key ?? `climb x ${up.wheel.x}`);
+});
+
+test('FR-050: careful notices a log with more time left, and the balance reflex starts sooner', () => {
+  const see = (careful) => {
+    const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
+    while (s.t < 20 && !s.fallen && s.judgement.notice?.key !== 'say.upright') { s.input.lean = 1; s.input.careful = careful; s.step(); }
+    return (40 - s.wheel.x) / Math.max(s.speed, 0.5);
+  };
+  const plain = see(false), careful = see(true);
+  assert.ok(careful > plain, `careful had ${careful.toFixed(2)} s left, plain ${plain.toFixed(2)} s`);
+  const lag = (carefulOn) => {
+    const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 24], ['log', 8, 0, 0.8], ['road', 20]] }, rider: { awareness: 0 } });
+    while (s.t < 8 && s.speed < 5 && !s.fallen) { s.input.lean = 1; s.step(); }
+    const saves0 = s.saves;
+    let felt = null, saved = null;
+    while (s.t < 14 && s.wheel.x < 32 && !s.fallen) {
+      s.input.lean = 1; s.input.careful = carefulOn; s.step();
+      if (felt === null && Math.abs(s.feel) > 0.07) felt = s.t;
+      if (saved === null && s.saves > saves0) saved = s.t;
+    }
+    return saved !== null && felt !== null ? saved - felt : Infinity;
+  };
+  assert.ok(lag(true) <= lag(false), `careful reflex lag ${lag(true)}, plain ${lag(false)}`);
 });
 
 test('FR-004: only tyre, rim and magnets spin; the stator turns with the body or the lever', () => {

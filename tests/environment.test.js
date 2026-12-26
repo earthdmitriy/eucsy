@@ -57,7 +57,9 @@ test('FR-043: low signs and branches hit a standing rider and miss a crouching o
     assert.ok(!seen.struck && !seen.fallen, `an aware rider ducks under a ${kind}`);
   }
   const hit = pass('sign', false, 0, 1.62, 7);
-  assert.match(hit.reason, /^Your (head|shoulder) hit a road sign at \d+ km\/h$/);
+  assert.equal(hit.reason.key, 'say.overheadHit');
+  assert.match(hit.reason.vars.part, /head|shoulder/);
+  assert.equal(hit.reason.vars.what, 'sign');
 });
 
 test('FR-044: snow lies on the ground, water fills a level puddle, both within their depth', () => {
@@ -102,7 +104,7 @@ test('FR-045: surfaces combine: snow over ice, water over mud, snow over obstacl
 
 test('FR-041: an experienced rider reads the surface', (t) => {
   const falls = (experience, awareness, surface) => ['e0', 'e1', 'e2', 'e3', 'e4', 'e5'].filter((seed) =>
-    ride({ terrain: { seed, roughness: 0.35, [surface]: true }, rider: { experience, awareness } }, 25, (t, s) => ({ lean: s.speed < 7 ? 1 : 0 })).fallen).length;
+    ride({ terrain: { seed, roughness: 0.35, [surface]: true }, rider: { experience, awareness } }, 25, (t, s) => ({ lean: s.speed < 6.2 ? 1 : 0 })).fallen).length;
   for (const surface of ['ice', 'snow']) {
     const careless = falls(1, 0, surface), expert = falls(1, 40, surface);
     t.diagnostic(`${surface}: careless ${careless}/6 falls, attentive expert ${expert}/6`);
@@ -170,7 +172,7 @@ test('FR-045: what lies under snow, water or grass is not seen, and he does not 
     const { s, log } = at(kind, 40);
     assert.equal(s.terrain.hides(log), cover, kind);
     let hopped = false;
-    while (s.t < 60 && !s.fallen && s.wheel.x < 58) { s.input.lean = s.speed < 4 ? 1 : 0; s.step(); if (/log/.test(s.judgement.notice ?? '')) hopped = true; }
+    while (s.t < 60 && !s.fallen && s.wheel.x < 58) { s.input.lean = s.speed < 4 ? 1 : 0; s.step(); if (s.judgement.notice?.vars?.name?.kind === 'log') hopped = true; }
     assert.equal(hopped, cover === null, `${kind}: ${s.wheel.x}`);
   }
 });
@@ -206,11 +208,17 @@ test('FR-109: at speed the air helps to hold the rider up: the same lean takes l
   const torque = (drag) => {
     const s = new Simulator(applyPreset(configure({ air: { drag }, terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults()), 'road'));
     let sum = 0, n = 0;
-    while (s.t < 60 && s.speed < 19) { s.input.lean = 1; s.step(); if (s.speed > 18) { sum += s.balancer.torque; n++; } }
+    while (s.t < 60 && s.speed < 19) {
+      const mass = s.cfg.euc.mass + s.rider.totalMass, air = Math.abs(s.airDrag);
+      const airLean = Math.atan(air / (mass * 9.81)) + air / (mass * 9.81);
+      s.cfg.rider.maxLean = Math.max(0.05, 0.28 - airLean); // the same 16° lean, air or not
+      s.input.lean = 1; s.step();
+      if (s.speed > 18) { sum += s.balancer.torque; n++; }
+    }
     return sum / n;
   };
   const still = torque(0), windy = torque(1);
-  t.diagnostic(`full lean at 65 to 68 km/h: ${still.toFixed(0)} N·m without air, ${windy.toFixed(0)} with it`);
+  t.diagnostic(`16° lean at 65 to 68 km/h: ${still.toFixed(0)} N·m without air, ${windy.toFixed(0)} with it`);
   assert.ok(windy < 0.95 * still);
 });
 
@@ -232,7 +240,8 @@ test('FR-121: a wheel digs itself into sand and mud when it is slow, and stays u
     t.diagnostic(`${ground}: ${slow.deep.toFixed(0)} cm deep at 4 km/h, ${steady.deep.toFixed(1)} cm at 18`);
     assert.ok(!slow.through && slow.deep > 6 && steady.through && steady.deep < 2.5, ground);
   }
-  assert.match(across('sand', 1.2, { tread: 'road' }).s.reason, /dug itself \d+ cm into the sand/);
+  assert.equal(across('sand', 1.2, { tread: 'road' }).s.reason.key, 'say.dug');
+  assert.equal(across('sand', 1.2, { tread: 'road' }).s.reason.vars.name.kind, 'sand');
   const settled = (radius, wide, slip = 0, v = 2) => { let z = 0; for (let i = 0; i < 4000; i++) z = sinkStep(z, 0.001, { soft: SURFACES.sand.soft, load: 1150, radius, wide, v, slip }); return z; };
   assert.ok(settled(0.25, 1) < settled(0.2, 1) && settled(0.2, 1.6) < settled(0.2, 1), 'a bigger wheel and a wider tyre sink less');
   assert.ok(settled(0.2, 1, 2, 1) > 1.5 * settled(0.2, 1, 0, 1), 'a sliding tyre digs');
@@ -254,7 +263,7 @@ test('FR-124: on gravel a wheel loses grip with speed, less with a suspension or
     cfg.euc.tyreInch = inch; cfg.suspension.type = suspension;
     const s = new Simulator(cfg);
     let bite = 0, load = 0, n = 0;
-    while (s.t < 40 && !s.fallen && n < 3000) { s.input.lean = (s.rider.com?.vx ?? 0) < v ? 1 : 0; s.step(); if (n || s.speed > v * 0.95) { n++; bite += s.tyre.bite; load += s.tyre.load; } }
+    while (s.t < 40 && !s.fallen && n < 3000) { const u = s.rider.com?.vx ?? 0; s.input.lean = u < v ? 1 : u > v + 0.15 ? -1 : 0; s.step(); if (n || s.speed > v * 0.95) { n++; bite += s.tyre.bite; load += s.tyre.load; } }
     return bite / load;
   };
   const slow = hold(2.5, 2.5, 'rigid'), fast = hold(7, 2.5, 'rigid'), sprung = hold(7, 2.5, 'linear'), fat = hold(7, 6, 'rigid'), rock = hold(7, 2.5, 'rigid', 'stone');

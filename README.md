@@ -12,7 +12,8 @@ A 2D physics-based electric unicycle simulator that runs in the browser.
 |---|---|
 | → / ← (D / A) | Lean forward / lean back to brake |
 | Shift | Lean harder: faster, and enough to overload a weak motor. With ←: sit back, hold the shell and brake hard |
-| ↓ (S, Ctrl) | Bend the knees: soak up bumps, prepare a jump |
+| Ctrl | Careful: lean slower and less, knees a little more bent, so bumps are softer and the wheel stays inside its limit on dirt, mud and slopes. He reacts sooner |
+| ↓ (S, C) | Bend the knees: soak up bumps, prepare a jump |
 | ↑ (W, Space) | Straighten the legs: jumps from a crouch; hold to ride on straight legs |
 | R / N | Restart / new terrain |
 | C | Continue after a fall, if he kept his feet |
@@ -20,19 +21,19 @@ A 2D physics-based electric unicycle simulator that runs in the browser.
 | Mouse wheel | Zoom |
 
 The rider swings his arms on his own when balance is at risk. He also brakes for obstacles, or hops them, depending on his
-experience and awareness (Setup, Rider). Shift overrides him.
+experience and awareness (Setup, Rider). While → is held he stands upright instead. Shift overrides him.
 
 The main ground can be asphalt, gravel, a forest trail, a meadow, bare rock or a beach, with patches of other ground on it.
 The road can have kerbs, potholes, low signs and branches, dirt, sand, ice, snow, tall grass and puddles, also on top of each other
 (ice under snow, mud under water). What is hidden, the rider cannot see either. Crouch to get under signs and branches.
 
 On a Mac, the system may take Ctrl+← / → (switch desktops) and Ctrl+Space (switch keyboard language) before the page
-sees them. The arrow keys avoid this.
+sees them. Hold Ctrl and use D / A if the arrows never arrive.
 
 The page address holds the whole setup, so a bookmark or link reproduces a ride.
 
 **Missions** follow a commuter from his first metres in the park to an ordinary day in snow, ice and road works, on better and better
-wheels. On **Easy** he looks after himself, on **Normal** only up to two thirds of the usual speed, on **Hard** up to a third. In the last mission he is too tired to help you.
+wheels. On **Easy** he looks after himself at two thirds of the usual speed, on **Normal** only up to that same two thirds, on **Hard** up to a third. While → is held he stands upright and does not brake. In the last mission he is too tired to help you.
 If he falls but stays on his feet, **Continue** (C) puts him back on the wheel there, for 5 seconds. Progress is kept in the browser. **Free ride** has every setting, including place, time of day and weather.
 
 ## Develop

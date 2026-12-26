@@ -3,12 +3,12 @@
 ```js
 import { Simulator } from './src/sim/simulator.js';
 const sim = new Simulator({ terrain: { seed: 'abc', roughness: 0.5 } }); // partial setup over defaults
-Object.assign(sim.input, { lean: 1, hard: false, crouch: 0, extend: false, swing: 0 });
+Object.assign(sim.input, { lean: 1, hard: false, careful: false, crouch: 0, extend: false, swing: 0 });
 sim.step();          // advances exactly cfg.dt (1 ms)
 sim.telemetry();     // plain snapshot
 ```
 
-**Input**: `lean` -1..1, `hard` allows over-lean, `crouch` 0..1, `extend` straightens the legs (a jump when crouched), `swing` +1 boosts forward, -1 back (for experiments; the rider swings by himself when needed).
+**Input**: `lean` -1..1, `hard` allows over-lean, `careful` leans slower and less, bends the knees a little more and stays inside the wheel's limit, `crouch` 0..1, `extend` straightens the legs (a jump when crouched), `swing` +1 boosts forward, -1 back (for experiments; the rider swings by himself when needed).
 
 **Telemetry**: `t, x, speed, slip, pitch, setpoint, wobble, axleAngle, kick, lean, leanTarget, torque, load, rise, riseReason, knee,
 suspension, travel, airborne, surface, pedalAcc, padForce [front, rear], hookForce (ankle pads), fallen, reason, saving, onFoot, exitSpeed`.

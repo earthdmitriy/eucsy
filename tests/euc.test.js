@@ -74,6 +74,23 @@ test('FR-035: every preset stands, rides and brakes; and jumps', (t) => {
   }
 });
 
+test('FR-036: without pads the rider leans only until his weight reaches the pedal edge', () => {
+  const s = new Simulator({ terrain: { roughness: 0 }, euc: { pads: false, anklePad: false }, rider: { awareness: 0 } });
+  let most = 0, past = 0;
+  while (s.t < 5 && !s.fallen) {
+    s.input.lean = 1; s.step();
+    if (s.t > 1 && s.rider.com) {
+      most = Math.max(most, s.rider.leanTarget);
+      const B = s.chassis, pedalY = s.cfg.euc.pedalY - s.cfg.euc.comY;
+      const along = (s.rider.com.x - B.x + B.s * pedalY) / B.c;
+      past = Math.max(past, along - (s.cfg.euc.pedalFront - 0.01));
+    }
+  }
+  assert.equal(s.reason, null);
+  assert.ok(most < s.cfg.euc.leanForward - 0.02, `lean ${most} vs cap ${s.cfg.euc.leanForward}`);
+  assert.ok(past < 0.01, `weight went ${past.toFixed(3)} m past the edge`);
+});
+
 test('FR-036: without pads and on short pedals the rider cannot lean as far', () => {
   const lean = (over) => { let most = 0; ride({ terrain: { roughness: 0 }, euc: over }, 6, () => ({ lean: 1, hard: true }), (s) => { if (!s.fallen) most = Math.max(most, s.rider.leanTarget); }); return most; };
   const full = lean({}), bare = lean({ pads: false }), short = lean({ pads: false, pedalLength: 0.2 });
@@ -99,19 +116,20 @@ test('FR-035: a preset is recognised, survives the address, and any change makes
 });
 
 test('FR-108: the city wheel climbs 30 degrees at walking pace, and not at speed', () => {
-  const climb = (v, press) => {
-    const cfg = applyPreset(configure({ terrain: { roughness: 0, track: [['road', 30], ['road', 20, 30]] }, rider: { awareness: 0 } }, defaults()), 'city');
+  const climb = (v, fast = false) => {
+    const cfg = applyPreset(configure({ terrain: { roughness: 0, track: [['road', 30], ['road', 20, 30]] }, rider: { awareness: 20 } }, defaults()), 'city');
     const s = new Simulator(cfg);
     let there = false;
     while (s.t < 60 && !s.fallen && s.wheel.x < 58) {
       if (s.speed >= v) there = true;
-      s.input.lean = !there || (s.wheel.x > 36 && s.wheel.x < 36 + press) ? 1 : 0;
+      // Letting go only covers drag, so the climb needs →. Faster than walking pace he eases off first.
+      s.input.lean = !there || fast ? 1 : s.wheel.x > 30 ? 1 : s.speed > 2 ? -1 : 0;
       s.step();
     }
     return !s.fallen && s.wheel.x >= 58;
   };
-  for (const v of [1.4, 2, 2.3]) for (const press of [0, 1]) assert.ok(climb(v, press), `${v} m/s, leaning on for ${press} m`);
-  for (const v of [5, 6]) assert.ok(!climb(v, 0), `${v} m/s`);
+  for (const v of [1.4, 2, 2.3]) assert.ok(climb(v), `${v} m/s`);
+  for (const v of [5, 6]) assert.ok(!climb(v, true), `${v} m/s`);
 });
 
 test('FR-120: the controller works from gyro, accelerometer and motor speed, not from the true tilt', (t) => {

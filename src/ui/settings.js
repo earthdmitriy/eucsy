@@ -2,6 +2,7 @@ import { skillsOf } from '../sim/judgement.js';
 import { motorLimits } from '../sim/motor.js';
 import { get, set } from '../sim/presets.js';
 import { configure, defaults, derive, GROUNDS, PLACES, SURFACES, SUSPENSIONS, TIMES, TREADS, WEATHERS } from '../sim/config.js';
+import { t } from './i18n.js';
 
 /**
  * Every player-facing setting. `path` points into the config; `live` ones act at once,
@@ -9,111 +10,110 @@ import { configure, defaults, derive, GROUNDS, PLACES, SURFACES, SUSPENSIONS, TI
  */
 const range = (path, label, min, max, step, show, live = false) => ({ type: 'range', path, label, min, max, step, show, live });
 const check = (path, label) => ({ type: 'check', path, label, live: path === 'rider.holdSpeed' });
-const num = (unit, k = 1, d = 0) => (v) => `${(v * k).toFixed(d)}${unit}`;
+const num = (unit, k = 1, d = 0) => (v) => `${(v * k).toFixed(d)}${unit ? t(unit) : ''}`;
 
 /** What the panel says about a setup: what it can do, worked out from its parts. */
 function describe(cfg) {
   const c = derive(structuredClone(cfg)), m = motorLimits(c.motor, c.wheel.radius);
   const push = m.peakTorque / c.wheel.radius / (9.81 * (c.euc.mass + c.rider.mass)), grip = Math.atan(SURFACES.road.mu * TREADS[c.euc.tread].hard) * 57.3;
-  const climb = push >= 1 ? 'any slope' : `a ${(Math.asin(push) * 57.3).toFixed(0)}° slope`;
-  return `Free spin ${(m.topSpeed * 3.6).toFixed(0)} km/h, peak torque ${m.peakTorque.toFixed(0)} N·m, up to ${(m.watts / 1000).toFixed(1)} kW. `
-    + `Torque alone would hold ${climb}; grip on dry asphalt ends at ${grip.toFixed(0)}°.`
-    + (c.motor.fitted < c.motor.diameter ? ` The motor is cut down to ${(c.motor.fitted * 1000).toFixed(0)} mm to fit the tyre.` : '');
+  const climb = push >= 1 ? t('set.anySlope') : t('set.aSlope', { n: (Math.asin(push) * 57.3).toFixed(0) });
+  return t('set.describe', { spin: (m.topSpeed * 3.6).toFixed(0), torque: m.peakTorque.toFixed(0), kw: (m.watts / 1000).toFixed(1), climb, grip: grip.toFixed(0) })
+    + (c.motor.fitted < c.motor.diameter ? t('set.fitted', { n: (c.motor.fitted * 1000).toFixed(0) }) : '');
 }
 
 /** What this rider will do on his own. */
 function riderNote({ rider: { experience, awareness } }) {
-  if (!awareness) return 'He does not look ahead, so he reacts to nothing, however experienced he is.';
-  const has = skillsOf(experience), does = {
-    grip: 'eases off on slippery ground', knees: 'bends his knees over bumps', hills: 'slows down for steep hills', hop: 'hops over small obstacles and holes',
-  };
-  const list = ['brakes to a safe speed for obstacles', ...has.map((k) => does[k])];
-  return `Within ${awareness} m he ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]}. Shift overrides him.`;
+  if (!awareness) return t('set.blind');
+  const has = skillsOf(experience), does = { grip: 'set.gripDo', knees: 'set.kneesDo', hills: 'set.hillsDo', hop: 'set.hopDo' };
+  const list = [t('set.brakes'), ...has.map((k) => t(does[k]))];
+  const joined = list.length > 1 ? `${list.slice(0, -1).join(', ')} ${t('set.and')} ${list.at(-1)}` : list[0];
+  return t('set.sees', { n: awareness, list: joined });
 }
 
 export const GROUPS = [
   { title: null, items: [
-    { type: 'seed', path: 'terrain.seed', label: 'Terrain seed' },
-    { type: 'select', path: 'terrain.ground', label: 'Main ground', options: GROUNDS },
-    range('terrain.patches', 'Patches of other ground: the kinds ticked below', 0, 0.6, 0.05, num('%', 100)),
-    range('terrain.roughness', 'Roughness', 0, 1, 0.05, (v) => (v === 0 ? 'flat' : v.toFixed(2))),
-    check('terrain.obstacles', 'Obstacles'),
-    check('terrain.kerbs', 'Kerbs (the street changes level)'),
-    check('terrain.potholes', 'Potholes'),
-    check('terrain.overhead', 'Low signs and branches'),
-    check('terrain.gravel', 'Gravel'),
-    check('terrain.dirt', 'Dirt'),
-    check('terrain.sand', 'Sand'),
-    check('terrain.ice', 'Ice'),
-    check('terrain.snow', 'Snow'),
-    check('terrain.grass', 'Tall grass (harmless, but it hides things)'),
-    check('terrain.water', 'Puddles'),
-    { type: 'select', path: 'suspension.type', label: 'Suspension', options: SUSPENSIONS },
+    { type: 'seed', path: 'terrain.seed', label: 'set.seed' },
+    { type: 'select', path: 'terrain.ground', label: 'set.ground', options: GROUNDS, names: 'ground' },
+    range('terrain.patches', 'set.patches', 0, 0.6, 0.05, num('unit.pct', 100)),
+    range('terrain.roughness', 'set.rough', 0, 1, 0.05, (v) => (v === 0 ? t('set.flat') : v.toFixed(2))),
+    range('terrain.maxSteep', 'set.maxSteep', 0, 45, 1, (v) => (v === 0 ? t('set.flat') : `${v}${t('unit.deg')}`)),
+    check('terrain.obstacles', 'set.obstacles'),
+    check('terrain.kerbs', 'set.kerbs'),
+    check('terrain.potholes', 'set.potholes'),
+    check('terrain.overhead', 'set.overhead'),
+    check('terrain.gravel', 'set.gravel'),
+    check('terrain.dirt', 'set.dirt'),
+    check('terrain.sand', 'set.sand'),
+    check('terrain.ice', 'set.ice'),
+    check('terrain.snow', 'set.snow'),
+    check('terrain.grass', 'set.grass'),
+    check('terrain.water', 'set.water'),
+    { type: 'select', path: 'suspension.type', label: 'set.suspension', options: SUSPENSIONS, names: 'susp' },
   ] },
-  { title: 'Scenery and weather', items: [
-    { type: 'select', path: 'scene.place', label: 'Place', options: PLACES, live: true },
-    { type: 'select', path: 'scene.time', label: 'Time of day', options: TIMES, live: true },
-    { type: 'select', path: 'scene.weather', label: 'Weather (rain takes grip away, and turns earth to mud)', options: WEATHERS },
+  { title: 'set.scenery', items: [
+    { type: 'select', path: 'scene.place', label: 'set.place', options: PLACES, names: 'place', live: true },
+    { type: 'select', path: 'scene.time', label: 'set.tod', options: TIMES, names: 'time', live: true },
+    { type: 'select', path: 'scene.weather', label: 'set.weather', options: WEATHERS, names: 'weather' },
   ] },
-  { title: 'EUC', summary: describe, items: [
-    range('euc.wheelInch', 'Wheel diameter over the tyre', 10, 26, 0.5, num('″', 1, 1)),
-    { type: 'select', path: 'euc.tread', label: 'Tyre tread', options: Object.fromEntries(Object.entries(TREADS).map(([k, t]) => [k, t.name])) },
-    range('euc.tyreInch', 'Tyre width: from 3″ a fat scooter tyre, from 4″ home-built', 1.75, 6, 0.25, num('″', 1, 2)),
-    range('motor.diameter', 'Motor diameter', 0.16, 0.5, 0.01, num(' mm', 1000)),
-    range('motor.power', 'Motor peak power', 500, 30000, 100, num(' kW', 0.001, 1), true),
-    range('motor.batteryPower', 'Battery peak power', 500, 40000, 100, num(' kW', 0.001, 1), true),
-    range('motor.voltage', 'Battery voltage', 40, 260, 1, num(' V'), true),
-    range('motor.winding', 'Winding density (turns)', 0.4, 2, 0.01, num('%', 100), true),
-    range('motor.maxCurrent', 'Motor current limit', 30, 450, 5, num(' A'), true),
-    range('euc.mass', 'EUC mass', 10, 80, 1, num(' kg')),
-    range('euc.bodyHeight', 'Body height above axle, suspension relieved', 0.25, 0.7, 0.01, num(' mm', 1000)),
-    range('euc.pedalLength', 'Pedal length', 0.16, 0.4, 0.01, num(' mm', 1000)),
-    range('euc.pedalHeight', 'Pedal height above ground, suspension relieved', 0.1, 0.35, 0.005, num(' mm', 1000)),
+  { title: 'set.euc', summary: describe, items: [
+    range('euc.wheelInch', 'set.wheel', 10, 26, 0.5, num('unit.inch', 1, 1)),
+    { type: 'select', path: 'euc.tread', label: 'set.tread', options: Object.fromEntries(Object.keys(TREADS).map((k) => [k, k])), names: 'tread' },
+    range('euc.tyreInch', 'set.tyre', 1.75, 6, 0.25, num('unit.inch', 1, 2)),
+    range('motor.diameter', 'set.motorD', 0.16, 0.5, 0.01, num('unit.mm', 1000)),
+    range('motor.power', 'set.motorP', 500, 30000, 100, num('unit.kw', 0.001, 1), true),
+    range('motor.batteryPower', 'set.battP', 500, 40000, 100, num('unit.kw', 0.001, 1), true),
+    range('motor.voltage', 'set.volt', 40, 260, 1, num('unit.v'), true),
+    range('motor.winding', 'set.wind', 0.4, 2, 0.01, num('unit.pct', 100), true),
+    range('motor.maxCurrent', 'set.amp', 30, 450, 5, num('unit.a'), true),
+    range('euc.mass', 'set.mass', 10, 80, 1, num('unit.kg')),
+    range('euc.bodyHeight', 'set.bodyH', 0.25, 0.7, 0.01, num('unit.mm', 1000)),
+    range('euc.pedalLength', 'set.pedalL', 0.16, 0.4, 0.01, num('unit.mm', 1000)),
+    range('euc.pedalHeight', 'set.pedalH', 0.1, 0.35, 0.005, num('unit.mm', 1000)),
   ] },
-  { title: 'Suspension and pads', items: [
-    range('suspension.stiffness', 'Spring stiffness', 10000, 80000, 1000, num(' N/mm', 0.001), true),
-    range('suspension.damping', 'Damping', 200, 5000, 100, num(' N·s/m'), true),
-    range('suspension.travel', 'Travel', 0.04, 0.2, 0.01, num(' mm', 1000)),
-    check('euc.pads', 'Front and rear pads'),
-    range('euc.frontGap', 'Front pad distance from shin', 0, 0.15, 0.005, num(' mm', 1000)),
-    range('euc.frontAngle', 'Front pad angle', 0, 0.52, 0.01, num('°', 57.296)),
-    range('euc.rearGap', 'Rear pad distance from calf', 0, 0.08, 0.005, num(' mm', 1000)),
-    check('euc.anklePad', 'Ankle pads (hook the feet to lift the wheel)'),
+  { title: 'set.pads', items: [
+    range('suspension.stiffness', 'set.stiff', 10000, 80000, 1000, num('unit.nmm', 0.001), true),
+    range('suspension.damping', 'set.damp', 200, 5000, 100, num('unit.nsm'), true),
+    range('suspension.travel', 'set.travel', 0.04, 0.2, 0.01, num('unit.mm', 1000)),
+    check('euc.pads', 'set.fpads'),
+    range('euc.frontGap', 'set.frontGap', 0, 0.15, 0.005, num('unit.mm', 1000)),
+    range('euc.frontAngle', 'set.frontAng', 0, 0.52, 0.01, num('unit.deg', 57.296)),
+    range('euc.rearGap', 'set.rearGap', 0, 0.08, 0.005, num('unit.mm', 1000)),
+    check('euc.anklePad', 'set.ankle'),
   ] },
-  { title: 'Balance controller (PID and tilt sensor)', items: [
-    range('pid.kp', 'P: stiffness', 500, 6000, 100, num(''), true),
-    range('pid.ki', 'I: drift correction', 0, 6000, 100, num(''), true),
-    range('pid.kd', 'D: damping', 0, 200, 5, num(''), true),
-    range('sensor.settle', 'Accelerometer corrects the gyro over', 1, 10, 0.5, num(' s', 1, 1)),
+  { title: 'set.pid', items: [
+    range('pid.kp', 'set.kp', 500, 6000, 100, num(''), true),
+    range('pid.ki', 'set.ki', 0, 6000, 100, num(''), true),
+    range('pid.kd', 'set.kd', 0, 200, 5, num(''), true),
+    range('sensor.settle', 'set.settle', 1, 10, 0.5, num('unit.s', 1, 1)),
   ] },
-  { title: 'Motor electronics and pedal rise', items: [
-    range('motor.resistance', 'Winding resistance', 0.05, 0.5, 0.01, num(' mΩ', 1000), true),
-    range('motor.currentLag', 'Time to cancel back-EMF drag', 0, 0.06, 0.002, num(' ms', 1000), true),
-    range('motor.riseSpeed', 'Pedals rise at speed', 0.3, 1, 0.05, num('% of limit', 100), true),
-    range('motor.riseTorque', 'Pedals rise at torque', 0.3, 1, 0.05, num('% of available', 100), true),
+  { title: 'set.elec', items: [
+    range('motor.resistance', 'set.resist', 0.05, 0.5, 0.01, num('unit.mohm', 1000), true),
+    range('motor.currentLag', 'set.lag', 0, 0.06, 0.002, num('unit.ms', 1000), true),
+    range('motor.riseSpeed', 'set.riseV', 0.3, 1, 0.05, (v) => `${(v * 100).toFixed(0)}${t('set.ofLimit')}`, true),
+    range('motor.riseTorque', 'set.riseT', 0.3, 1, 0.05, (v) => `${(v * 100).toFixed(0)}${t('set.ofAvail')}`, true),
   ] },
-  { title: 'Rider', summary: riderNote, items: [
-    range('rider.experience', 'Experience', 0, 1, 0.05, (v) => `${v < 0.25 ? 'novice' : v < 0.6 ? 'rider' : v < 0.9 ? 'skilled' : 'expert'}, ${(v * 100).toFixed(0)}%`, true),
-    range('rider.awareness', 'Awareness: how far ahead he looks', 0, 60, 5, (v) => (v ? `${v} m` : 'not at all'), true),
-    range('rider.mass', 'Rider mass', 45, 120, 1, num(' kg')),
-    range('rider.height', 'Rider height', 1.5, 2, 0.01, num(' cm', 100)),
-    range('rider.kneeBend', 'Knee bend when standing', 0, 0.35, 0.01, num('°', 57.296), true),
-    range('rider.maxLean', 'Normal lean', 0.1, 0.45, 0.01, num('°', 57.296), true),
-    check('rider.holdSpeed', 'Rider holds speed when no key is pressed'),
+  { title: 'set.rider', summary: riderNote, items: [
+    range('rider.experience', 'set.exp', 0, 1, 0.05, (v) => `${t(v < 0.25 ? 'set.novice' : v < 0.6 ? 'set.skilled' : v < 0.9 ? 'set.expert' : 'set.master')}, ${(v * 100).toFixed(0)}${t('unit.pct')}`, true),
+    range('rider.awareness', 'set.aware', 0, 60, 5, (v) => (v ? `${v} ${t('hud.m')}` : t('set.none')), true),
+    range('rider.mass', 'set.rmass', 45, 120, 1, num('unit.kg')),
+    range('rider.height', 'set.height', 1.5, 2, 0.01, num('unit.cm', 100)),
+    range('rider.kneeBend', 'set.knee', 0, 0.35, 0.01, num('unit.deg', 57.296), true),
+    range('rider.maxLean', 'set.lean', 0.1, 0.45, 0.01, num('unit.deg', 57.296), true),
+    check('rider.holdSpeed', 'set.hold'),
   ] },
-  { title: 'Snow, grass, water and drag', items: [
-    check('terrain.mixed', 'Mix them: ice under snow, mud under water'),
-    range('terrain.snowDepth', 'Deepest snow', 0.02, 0.3, 0.01, num(' cm', 100)),
-    range('terrain.grassHeight', 'Tallest grass', 0.1, 0.5, 0.05, num(' cm', 100)),
-    range('terrain.waterDepth', 'Deepest puddle', 0.02, 0.1, 0.01, num(' cm', 100)),
-    range('air.drag', 'Air drag', 0, 3, 0.1, num('×', 1, 1), true),
-    range('terrain.viscosity', 'Thickness of snow, water, mud and sand', 0, 3, 0.1, num('×', 1, 1), true),
+  { title: 'set.soft', items: [
+    check('terrain.mixed', 'set.mix'),
+    range('terrain.snowDepth', 'set.snowD', 0.02, 0.3, 0.01, num('unit.cm', 100)),
+    range('terrain.grassHeight', 'set.grassH', 0.1, 0.5, 0.05, num('unit.cm', 100)),
+    range('terrain.waterDepth', 'set.waterD', 0.02, 0.1, 0.01, num('unit.cm', 100)),
+    range('air.drag', 'set.air', 0, 3, 0.1, num('unit.times', 1, 1), true),
+    range('terrain.viscosity', 'set.visc', 0, 3, 0.1, num('unit.times', 1, 1), true),
   ] },
-  { title: 'Grip', items: [
-    range('terrain.dirtMu', 'Dirt grip', 0.05, 0.9, 0.05, num('%', 100)),
-    range('terrain.sandMu', 'Sand grip', 0.05, 0.9, 0.05, num('%', 100)),
-    range('terrain.iceMu', 'Ice grip', 0.02, 0.4, 0.02, num('%', 100)),
-    range('euc.grip', 'Leg grip on the shell', 0, 800, 25, num(' N')),
+  { title: 'set.grip', items: [
+    range('terrain.dirtMu', 'set.dirtMu', 0.05, 0.9, 0.05, num('unit.pct', 100)),
+    range('terrain.sandMu', 'set.sandMu', 0.05, 0.9, 0.05, num('unit.pct', 100)),
+    range('terrain.iceMu', 'set.iceMu', 0.02, 0.4, 0.02, num('unit.pct', 100)),
+    range('euc.grip', 'set.leg', 0, 800, 25, num('unit.n')),
   ] },
 ];
 

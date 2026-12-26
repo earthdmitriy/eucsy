@@ -177,7 +177,7 @@ wants to see how much of this reaches the balance on rough ground.
 - **FR-032**: The feet MUST stay coupled to the pedals and MUST never pass through them.
 - **FR-038**: Crouching and jumping MUST be quick, with the legs squeezing the shell to keep the feet on the pedals. A crouch and jump MUST NOT throw the rider back, and speed MUST stay within 8% (15% on the light rigid city wheel).
 - **FR-040**: Every preset MUST jump at least 10 cm, measured under the tyre, from any crouch. The rider MUST straighten legs and body first; the wheel then leaves the ground, in one move.
-- **FR-041**: The rider MUST have awareness (how far ahead he looks) and experience (what he does about it). Without awareness he MUST react to nothing. A novice MUST only brake; with experience he also eases off on slippery ground, bends his knees over bumps, slows down for steep hills, and hops what he can. Shift MUST override him.
+- **FR-041**: The rider MUST have awareness (how far ahead he looks) and experience (what he does about it). Without awareness he MUST react to nothing. A novice MUST brake, or stand upright while → is held; with experience he also eases off on slippery ground, bends his knees over bumps, slows down for steep hills, and hops what he can. Shift MUST override him.
 - **FR-042**: Kerbs (a lasting change of street level, up or down) and potholes (0.2 to 1.8 m long, up to about 15 cm deep) MUST be optional obstacles.
 - **FR-043**: Low signs and branches MUST be optional, hang where they hit a standing rider's head, and be passed by crouching. A rider who sees one MUST duck.
 - **FR-044**: Ice, snow (up to 30 cm, lying on the ground and burying kerbs), tall grass and puddles (up to 10 cm, with a level surface) MUST be optional. Grass MUST be harmless in itself, slow the wheel a little and hide what is in it. Snow, water, mud and sand MUST hold the wheel back with a force that depends on speed and depth. Its strength MUST be adjustable.
@@ -186,7 +186,7 @@ wants to see how much of this reaches the balance on rough ground.
 - **FR-047**: The rider MUST shift his weight quickly: from full lean back to full lean forward in under 0.8 s, with Shift in about 1.1 s. Swinging to and fro like a pendulum, the wheel MUST move about a metre at most.
 - **FR-048**: Shift with ← MUST brake hard: he sits back as on a chair and holds the top of the shell with one hand, and stands up again when slow or when the keys are let go.
 - **FR-049**: Tyre width MUST be adjustable. A fat tyre (3 inches and more) MUST soften the hit of small obstacles, plough more snow and water, and sink less into sand and mud.
-- **FR-108**: The city wheel MUST climb 30 degrees at 5 to 9 km/h and MUST fail to at 18 km/h or more. On wheels without pads the rider MUST feel how much his toes can carry and lean no further, unless Shift is held.
+- **FR-108**: The city wheel MUST climb 30 degrees at 5 to 9 km/h and MUST fail to at 18 km/h or more. On wheels without pads the rider MUST lean only until the vertical through his weight reaches the pedal edge, unless Shift is held. Short pedals exist so that he cannot load the motor past that.
 - **FR-109**: Air drag MUST follow from speed, the rider's height and build (weight for his height), and his posture: most when standing tall, less when leaning far with Shift, least when crouching. It MUST be shown while riding, and its strength MUST be adjustable. By pushing the rider back it MUST lower the torque needed to hold him up at speed.
 - **FR-117**: Thrown into the air, the rider MUST stay with the wheel until it lands, unless he hits something or has turned over. He MUST get ready to land as after a jump, and fight for his balance longer than usual just after it.
 - **FR-118**: Leaning back to slow down MUST NOT overload the motor. The wheel first has to run ahead of the rider, which takes torque; he MUST shift his weight only as fast as the motor can still answer at that speed and on that ground.
@@ -202,7 +202,8 @@ wants to see how much of this reaches the balance on rough ground.
 - **FR-028**: A fall MUST switch the motor off at once. The wheel MUST NOT balance or drive itself, and MUST coast to rest.
 - **FR-026**: The front pad MUST lean forward and stand ahead of the shin, meeting it when the rider leans. Its distance and angle MUST be adjustable.
 - **FR-027**: Ankle pads MUST sit over the feet so that lifting the feet lifts the wheel. They MUST be possible to remove.
-- **FR-025**: ↓ (or Ctrl) MUST bend the knees. ↑ (or Space) MUST straighten them: from a crouch this is a jump; held, the rider stays on straight legs.
+- **FR-025**: ↓ (or C) MUST bend the knees. ↑ (or Space) MUST straighten them: from a crouch this is a jump; held, the rider stays on straight legs.
+- **FR-050**: Ctrl MUST be a careful modifier. While it is held the rider MUST lean slower and to a smaller angle, bend his knees a little more than when standing, stay inside the grip and torque the wheel still has, and react sooner. Shift MUST NOT override careful.
 - **FR-018**: The simulator MUST detect a fall, state its cause, release the muscles and offer a restart.
 
 **Session**

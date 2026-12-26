@@ -7,66 +7,129 @@
 <link rel="stylesheet" href="src/ui/style.css">
 </head>
 <body>
-<canvas id="scene" aria-label="Side view of the ride"></canvas>
+<canvas id="scene" data-i18n-aria="app.scene" aria-label="Side view of the ride"></canvas>
 
-<section id="gauges" aria-label="Ride data">
+<section id="gauges" data-i18n-aria="app.data" aria-label="Ride data">
   <div id="goal" hidden><span></span><i><b></b></i></div>
-  <p id="speed"><b>0</b><span>km/h</span></p>
+  <p id="speed"><b>0</b><span data-i18n="hud.kmh">km/h</span></p>
   <dl>
-    <div><dt>Distance</dt><dd id="g-dist"></dd></div>
-    <div><dt>Surface</dt><dd id="g-surface"></dd></div>
+    <div><dt data-i18n="hud.dist">Distance</dt><dd id="g-dist"></dd></div>
+    <div><dt data-i18n="hud.surface">Surface</dt><dd id="g-surface"></dd></div>
   </dl>
   <dl class="data">
-    <div><dt>Air drag</dt><dd id="g-air"></dd></div>
-    <div><dt>Ground drag</dt><dd id="g-drag"></dd></div>
-    <div><dt>Lean</dt><dd id="g-lean"></dd></div>
-    <div><dt>Body pitch</dt><dd id="g-pitch"></dd></div>
-    <div><dt>Knee bend</dt><dd id="g-knee"></dd></div>
-    <div><dt>Body wobble</dt><dd id="g-wobble"></dd></div>
-    <div><dt>Axle turn</dt><dd id="g-axle"></dd></div>
-    <div><dt>Lever kick</dt><dd id="g-kick"></dd></div>
-    <div><dt>Torque</dt><dd id="g-torque"></dd></div>
+    <div><dt data-i18n="hud.air">Air drag</dt><dd id="g-air"></dd></div>
+    <div><dt data-i18n="hud.drag">Ground drag</dt><dd id="g-drag"></dd></div>
+    <div><dt data-i18n="hud.lean">Rider lean</dt><dd id="g-lean"></dd></div>
+    <div><dt data-i18n="hud.pitch">Body tilt</dt><dd id="g-pitch"></dd></div>
+    <div><dt data-i18n="hud.knee">Knee bend</dt><dd id="g-knee"></dd></div>
+    <div><dt data-i18n="hud.wobble">Body sway</dt><dd id="g-wobble"></dd></div>
+    <div><dt data-i18n="hud.axle">Axle angle</dt><dd id="g-axle"></dd></div>
+    <div><dt data-i18n="hud.kick">Lever recoil</dt><dd id="g-kick"></dd></div>
+    <div><dt data-i18n="hud.torque">Torque</dt><dd id="g-torque"></dd></div>
   </dl>
-  <div id="load"><span>Motor load</span><i><b></b></i></div>
+  <div id="load"><span data-i18n="hud.load">Motor load</span><i><b></b></i></div>
   <p id="rise" role="status" hidden></p>
   <p id="notice" role="status" hidden></p>
-  <p id="save" role="status" hidden>Catching balance</p>
+  <p id="save" role="status" hidden data-i18n="hud.save">Saving a fall</p>
 </section>
 
-<nav id="bar">
-  <button data-act="setup">Menu</button>
-  <button data-act="restart">Restart <kbd>R</kbd></button>
-  <button data-act="pause">Pause <kbd>P</kbd></button>
-  <button data-act="slow">Slow motion <kbd>T</kbd></button>
-  <button data-act="forces">Forces <kbd>F</kbd></button>
-  <button data-act="data">Data <kbd>G</kbd></button>
-</nav>
+<div id="chrome">
+  <nav id="bar">
+    <button data-act="setup"><span data-i18n="bar.menu">Menu</span></button>
+    <button data-act="restart"><span data-i18n="bar.restart">Restart</span> <kbd>R</kbd></button>
+    <button data-act="pause"><span data-i18n="bar.pause">Pause</span> <kbd>P</kbd></button>
+    <button data-act="slow"><span data-i18n="bar.slow">Slow motion</span> <kbd>T</kbd></button>
+    <button data-act="forces"><span data-i18n="bar.forces">Forces</span> <kbd>F</kbd></button>
+    <button data-act="data"><span data-i18n="bar.data">Gauges</span> <kbd>G</kbd></button>
+  </nav>
+  <div id="corner">
+    <button data-act="howto"><span data-i18n="menu.howto">Help</span></button>
+    <div id="lang">
+      <button type="button" id="lang-btn" aria-haspopup="listbox" aria-expanded="false" data-i18n-aria="menu.lang" aria-label="Language">EN</button>
+      <div id="lang-menu" role="listbox" hidden></div>
+    </div>
+  </div>
+</div>
 
-<canvas id="traces" aria-label="Last 8 seconds of lean, body pitch with axle angle, torque, lever kick and suspension"></canvas>
+<canvas id="traces" data-i18n-aria="app.traces" aria-label="Last 8 seconds of lean, body tilt with axle angle, torque, lever recoil and suspension"></canvas>
 
 <aside id="setup">
-  <h1>EUC Simulator</h1>
-  <div id="tabs"><button type="button" data-act="missions">Missions</button><button type="button" data-act="free">Free ride</button></div>
+  <h1 data-i18n="app.title">EUC Simulator</h1>
+  <div id="tabs"><button type="button" data-act="missions" data-i18n="menu.missions">Missions</button><button type="button" data-act="free" data-i18n="menu.free">Free ride</button></div>
   <div id="missions"></div>
   <form autocomplete="off">
     <div id="fields"></div>
-    <button type="submit" class="go">Ride</button>
+    <button type="submit" class="go" data-i18n="menu.ride">Ride</button>
   </form>
   <table id="keys">
-    <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Lean forward, lean back to brake</td></tr>
-    <tr><td><kbd>Shift</kbd></td><td>Lean harder: faster, can overload the motor. With ←: sit back and brake hard</td></tr>
-    <tr><td><kbd>↓</kbd> or <kbd>Ctrl</kbd></td><td>Bend the knees: soak up bumps, get ready to jump</td></tr>
-    <tr><td><kbd>↑</kbd> or <kbd>Space</kbd></td><td>Straighten the legs: jumps from a crouch, hold to ride on straight legs</td></tr>
+    <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td data-i18n="keys.lean">Lean forward, lean back to brake</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td data-i18n="keys.shift">Lean harder: accelerate faster, can overload the motor. With ←: sit back and brake hard</td></tr>
+    <tr><td><kbd>Ctrl</kbd></td><td data-i18n="keys.careful">Careful: lean slower and less, knees a little more bent</td></tr>
+    <tr><td><kbd>↓</kbd> <span data-i18n="keys.or">or</span> <kbd>C</kbd></td><td data-i18n="keys.crouch">Bend the knees: soak up bumps, get ready to jump</td></tr>
+    <tr><td><kbd>↑</kbd> <span data-i18n="keys.or">or</span> <kbd>Space</kbd></td><td data-i18n="keys.jump">Straighten the legs: jumps from a crouch, hold to ride on straight legs</td></tr>
   </table>
 </aside>
 
-<div id="card" role="dialog" aria-label="Mission" hidden></div>
+<div id="start" role="dialog" aria-labelledby="start-title" hidden>
+  <h2 id="start-title" data-i18n="start.title">Before you ride</h2>
+  <div id="start-tabs" role="tablist">
+    <button type="button" role="tab" data-start="ride" data-i18n="start.tabRide">How to ride</button>
+    <button type="button" role="tab" data-start="screen" data-i18n="start.tabScreen">Screen</button>
+    <button type="button" role="tab" data-start="menu" data-i18n="start.tabMenu">Menu</button>
+  </div>
+  <div id="start-ride" role="tabpanel">
+    <p class="lead" data-i18n="start.lead">There is no throttle. The wheel balances itself. You go by leaning.</p>
+    <ul>
+      <li data-i18n="start.lean"></li>
+      <li data-i18n="start.shift"></li>
+      <li data-i18n="start.careful"></li>
+      <li data-i18n="start.knees"></li>
+      <li data-i18n="start.rider"></li>
+      <li data-i18n="start.hidden"></li>
+      <li data-i18n="start.view"></li>
+      <li data-i18n="start.pedals"></li>
+    </ul>
+    <table id="start-keys">
+      <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td data-i18n="keys.lean"></td></tr>
+      <tr><td><kbd>Shift</kbd></td><td data-i18n="keys.shift"></td></tr>
+      <tr><td><kbd>Ctrl</kbd></td><td data-i18n="keys.careful"></td></tr>
+      <tr><td><kbd>↓</kbd> <span data-i18n="keys.or">or</span> <kbd>C</kbd></td><td data-i18n="keys.crouch"></td></tr>
+      <tr><td><kbd>↑</kbd> <span data-i18n="keys.or">or</span> <kbd>Space</kbd></td><td data-i18n="keys.jump"></td></tr>
+    </table>
+  </div>
+  <div id="start-screen" role="tabpanel" hidden>
+    <p class="lead" data-i18n="start.screenLead">The scene in the middle is the ride. The numbers on the left and the buttons on the right are for watching and for commands.</p>
+    <ul>
+      <li data-i18n="start.gauges"></li>
+      <li data-i18n="start.data"></li>
+      <li data-i18n="start.bar"></li>
+      <li data-i18n="start.charts"></li>
+      <li data-i18n="start.zoom"></li>
+      <li data-i18n="start.fall"></li>
+      <li data-i18n="start.touch"></li>
+    </ul>
+  </div>
+  <div id="start-menu" role="tabpanel" hidden>
+    <p class="lead" data-i18n="start.menuLead">Menu opens the mission list and the free-ride settings.</p>
+    <ul>
+      <li data-i18n="start.missions"></li>
+      <li data-i18n="start.levels"></li>
+      <li data-i18n="start.free"></li>
+      <li data-i18n="start.settings"></li>
+      <li data-i18n="start.link"></li>
+      <li data-i18n="start.help"></li>
+    </ul>
+  </div>
+  <button type="button" class="go" data-act="begin" data-i18n="start.go">Got it</button>
+</div>
 
-<div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden>Continue <kbd>C</kbd></button><button data-act="restart">Try again <kbd>R</kbd></button><button data-act="newseed">New terrain <kbd>N</kbd></button><button data-act="missions">All missions</button></div>
+<div id="card" role="dialog" data-i18n-aria="app.mission" aria-label="Mission" hidden></div>
+
+<div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden><span data-i18n="fall.continue">Continue</span> <kbd>C</kbd></button><button data-act="restart"><span data-i18n="fall.again">Try again</span> <kbd>R</kbd></button><button data-act="newseed"><span data-i18n="fall.newseed">New terrain</span> <kbd>N</kbd></button><button data-act="missions" data-i18n="fall.missions">All missions</button></div>
 
 <div id="touch">
-  <div><button data-hold="back">Back</button><button data-hold="fwd">Lean</button></div>
-  <div><button data-hold="crouch">Crouch</button><button data-hold="extend">Jump</button></div>
+  <div><button data-hold="back" data-i18n="touch.back">Lean back</button><button data-hold="fwd" data-i18n="touch.lean">Forward</button></div>
+  <div><button data-hold="careful" data-i18n="touch.careful">Careful</button><button data-hold="crouch" data-i18n="touch.crouch">Crouch</button><button data-hold="extend" data-i18n="touch.jump">Jump</button></div>
 </div>
 <script type="module" src="src/ui/main.js"></script>
 </body>

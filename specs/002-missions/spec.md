@@ -30,7 +30,7 @@ In a free ride the player picks place, time of day and weather.
 ## Requirements
 
 - **FR-101**: There MUST be an ordered list of missions, each with a fixed road (seed), distance, wheel, scenery, rider skill, intro and completion text. Wheels and rider skill MUST only get better along the way, and a new wheel MUST be announced.
-- **FR-102**: On Easy, every mission with a random road MUST be finishable with the lean key held all the way. Laid-out roads (second lesson, uphill, downhill, muddy slopes, pumptracks) and the last mission are exceptions: they are about choosing a speed.
+- **FR-102**: On Easy, every mission with a random road MUST be finishable at two thirds of the usual speed: the rider looks far enough to brake when the key is released. Holding the lean key all the way MUST NOT be required, because while → is held he stands upright and does not brake. Laid-out roads (second lesson, uphill, downhill, muddy slopes, pumptracks) and the last mission are exceptions: they are about choosing a speed.
 - **FR-103**: Missions MUST open one by one. Best times and tries MUST be kept in the browser's local storage. Damaged or missing storage MUST NOT break the game. The player MUST be able to reset progress.
 - **FR-104**: Places (open hills, park, forest, suburb, city, city with road works, mountains), times of day (day, sunset, night) and weather (clear, cloudy, rain, snowfall, fog) MUST be selectable. They MUST NOT affect the ride, except that rain lowers the grip of the road.
 - **FR-105**: Free ride MUST stay available with all settings, and missions MUST NOT change its setup.
@@ -43,7 +43,7 @@ In a free ride the player picks place, time of day and weather.
 - **FR-114**: One pumptrack MUST appear three times, for the City, City+ and Offroad wheels, so that the player can compare them on the same waves.
 - **FR-115**: If the rider stays on his feet after a fall, the player MUST be able to continue from there. He gets on at the nearest spot, at or before the place of the fall, that is not steep, slippery or blocked. In a mission the clock runs on and 5 seconds are added.
 - **FR-116**: Every mission MUST have a short funny text for a fall that ends the attempt, and at least three for falls he can go on from, told in turn.
-- **FR-117**: Every mission MUST have a ground that fits its place: a forest trail in the mountains and the forest, with bare rock on the steepest climbs, gravel at the road works, asphalt in the city, the park and on the uphill bet. The card before the ride MUST name it.
+- **FR-117**: Every mission MUST have a ground that fits its place: a forest trail in the mountains and the forest, with bare rock on the steepest climbs and on the uphill bet, gravel at the road works, asphalt in the city and the park. The card before the ride MUST name it.
 
 ## Assumptions
 

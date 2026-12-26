@@ -1,13 +1,13 @@
-import { FAILS } from '../game/fails.js';
 import { MISSIONS, MissionRun, missionConfig } from '../game/missions.js';
 import { Progress } from '../game/progress.js';
 import { set } from '../sim/presets.js';
 import { Simulator } from '../sim/simulator.js';
 import { bindControls } from './controls.js';
+import { applyDom, getLang, has, LANGS, list, onLang, say, setLang, surfaceName, t } from './i18n.js';
 import { buildPanel, randomSeed } from './panel.js';
 import { Renderer, Traces } from './render.js';
 import { fromQuery, toQuery } from './settings.js';
-import { buildMissions, clock, doneCard, introCard } from './story.js';
+import { buildMissions, clock, doneCard, introCard, titleOf } from './story.js';
 
 const $ = (s) => document.querySelector(s);
 const cfg = fromQuery(location.hash.slice(1)); // the free ride
@@ -15,10 +15,12 @@ if (!location.hash.includes('terrain.seed')) cfg.terrain.seed = randomSeed();
 let storage = null;
 try { storage = localStorage; } catch { /* the browser forbids it: progress lasts until the page is closed */ }
 const progress = new Progress(storage, MISSIONS);
+const START = 'eucsy.start.v1';
 
 const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
+let starting = false, booted = false, tab = 'missions', lastDone = null, startTab = 'ride';
 
 function newRide() {
   sim = new Simulator(mission ? missionConfig(mission, progress.level) : cfg);
@@ -32,13 +34,14 @@ function newRide() {
   try { history.replaceState(null, '', mission ? `#mission=${mission.id}` : `#${toQuery(cfg)}`); } catch { /* not allowed in some previews */ }
 }
 
-/** Opens or closes the menu. tab: 'missions' or 'free'. */
-function panelOpen(open, tab = mission ? 'missions' : 'free') {
+/** Opens or closes the menu. which: 'missions' or 'free'. */
+function panelOpen(open, which = mission ? 'missions' : 'free') {
+  tab = which;
   $('#setup').classList.toggle('closed', !open); $('[data-act=setup]').classList.toggle('on', open);
   if (!open) return;
-  $('#missions').hidden = tab !== 'missions'; $('#setup form').hidden = tab === 'missions';
-  for (const k of ['missions', 'free']) $(`#tabs [data-act=${k}]`).classList.toggle('on', k === tab);
-  if (tab === 'missions') buildMissions($('#missions'), progress, mission, pick, () => { pick(MISSIONS[0]); actions.missions(); }, () => { if (mission) newRide(); actions.missions(); });
+  $('#missions').hidden = which !== 'missions'; $('#setup form').hidden = which === 'missions';
+  for (const k of ['missions', 'free']) $(`#tabs [data-act=${k}]`).classList.toggle('on', k === which);
+  if (which === 'missions') buildMissions($('#missions'), progress, mission, pick, () => { pick(MISSIONS[0]); actions.missions(); }, () => { if (mission) newRide(); actions.missions(); });
 }
 
 /** Shows a mission's story, with its road waiting behind the card. */
@@ -48,10 +51,15 @@ function pick(m) {
   $('#card').hidden = false; $('#card .main').focus();
 }
 
-function finish() {
-  const result = progress.finish(mission, run.time), at = MISSIONS.findIndex((m) => m.id === mission.id);
-  doneCard($('#card'), mission, run, result, progress.tries[mission.id] ?? 1, MISSIONS[at + 1] ?? null, { pick, again: actions.restart, list: actions.missions });
+function paintDone() {
+  const at = MISSIONS.findIndex((m) => m.id === mission.id);
+  doneCard($('#card'), mission, run, lastDone, progress.tries[mission.id] ?? 1, MISSIONS[at + 1] ?? null, { pick, again: actions.restart, list: actions.missions });
   $('#card').hidden = false;
+}
+
+function finish() {
+  lastDone = progress.finish(mission, run.time);
+  paintDone();
 }
 
 const refresh = () => buildPanel($('#fields'), cfg, (item, value) => {
@@ -60,11 +68,75 @@ const refresh = () => buildPanel($('#fields'), cfg, (item, value) => {
   else if (sim.fallen || sim.maxSpeed < 0.3) newRide();
 }, () => { newRide(); refresh(); });
 
+function closeLang() {
+  $('#lang-menu').hidden = true;
+  $('#lang-btn').setAttribute('aria-expanded', 'false');
+}
+
+function fillLangs() {
+  const id = getLang();
+  $('#lang-btn').textContent = t(`lang.${id}Short`);
+  $('#lang-btn').setAttribute('aria-label', t('menu.lang'));
+  $('#lang-menu').replaceChildren(...LANGS.map((code) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t(`lang.${code}`), role: 'option' });
+    b.classList.toggle('on', code === id);
+    b.setAttribute('aria-selected', code === id);
+    b.addEventListener('click', () => { setLang(code); closeLang(); });
+    return b;
+  }));
+}
+
+function seenStart() {
+  try { return !!storage?.getItem(START); } catch { return false; }
+}
+
+function showStartTab(which = startTab) {
+  startTab = which;
+  for (const b of document.querySelectorAll('#start-tabs [data-start]')) {
+    const on = b.dataset.start === which;
+    b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
+  }
+  for (const id of ['ride', 'screen', 'menu']) $(`#start-${id}`).hidden = id !== which;
+}
+
+function showStart() {
+  starting = true; $('#start').hidden = false; $('#card').hidden = true; panelOpen(false);
+  applyDom($('#start')); showStartTab('ride'); $('#start .go').focus();
+}
+
+function hideStart() {
+  starting = false; $('#start').hidden = true;
+  try { storage?.setItem(START, '1'); } catch { /* ignore */ }
+  if (!booted) boot();
+}
+
+/** A link to a free ride or an open mission leads there; otherwise the story goes on where it stopped. */
+function boot() {
+  booted = true;
+  const linked = MISSIONS.find((m) => location.hash === `#mission=${m.id}` && progress.open(m.id));
+  if (location.hash.includes('=') && !location.hash.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
+    mission = linked ?? progress.next ?? MISSIONS[0];
+    if (progress.count || linked) pick(mission); else { newRide(); panelOpen(true); }
+  }
+}
+
+function redraw() {
+  applyDom();
+  fillLangs();
+  refresh();
+  if (!$('#setup').classList.contains('closed')) panelOpen(true, tab);
+  if (mission && !$('#card').hidden) {
+    if (run?.done && lastDone) paintDone();
+    else introCard($('#card'), mission, progress, { ride() { $('#card').hidden = true; }, list: actions.missions });
+  }
+  if (starting) { applyDom($('#start')); showStartTab(); }
+}
+
 const actions = {
-  setup() { panelOpen($('#setup').classList.contains('closed')); },
+  setup() { if (starting) return; panelOpen($('#setup').classList.contains('closed')); },
   missions() { $('#card').hidden = true; panelOpen(true, 'missions'); },
   free() { if (mission) { mission = null; newRide(); } panelOpen(true, 'free'); },
-  restart() { newRide(); panelOpen(false); },
+  restart() { if (starting) return; newRide(); panelOpen(false); },
   /** He kept his feet: he picks up the wheel and rides on from there. */
   continue() {
     if (!sim.canContinue || run?.over) return;
@@ -73,16 +145,27 @@ const actions = {
     $('#fall').hidden = true; panelOpen(false);
   },
   newseed() { if (mission) return; cfg.terrain.seed = randomSeed(); refresh(); newRide(); panelOpen(false); },
-  pause() { if (!sim.fallen) paused = !paused; },
+  pause() { if (!sim.fallen && !starting) paused = !paused; },
   slow() { slow = !slow; },
   forces() { view.forces = !view.forces; },
   data() { data = !(data ?? !mission); },
+  howto() { showStart(); },
+  begin() { hideStart(); },
 };
 const controls = bindControls({
   onAction: (a) => actions[a](),
-  onRide() { if (run?.over) return; $('#card').hidden = true; panelOpen(false); paused = false; document.activeElement?.blur?.(); },
+  onRide() { if (starting || run?.over) return; $('#card').hidden = true; panelOpen(false); paused = false; document.activeElement?.blur?.(); },
 });
 $('#setup form').addEventListener('submit', (e) => { e.preventDefault(); actions.restart(); document.activeElement.blur(); });
+for (const b of document.querySelectorAll('#start-tabs [data-start]')) b.addEventListener('click', () => { showStartTab(b.dataset.start); b.blur(); });
+$('#lang-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('#lang-menu').hidden;
+  $('#lang-menu').hidden = !open;
+  $('#lang-btn').setAttribute('aria-expanded', open);
+});
+addEventListener('click', (e) => { if (!e.target.closest?.('#lang')) closeLang(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('#lang-menu').hidden) { closeLang(); e.stopPropagation(); } }, true);
 
 /** The panel for a ride that failed: what happened, the steps that led there, and a tip or a remark. */
 function showEnd(text, why, tip) {
@@ -95,51 +178,74 @@ function showEnd(text, why, tip) {
   $('#fall').hidden = false;
 }
 
-const waiting = () => !!run && !run.over && !$('#card').hidden; // the story is still being read
+function surfaceLine(m) {
+  if (m.airborne) return t('hud.inAir');
+  const depth = m.wadeDepth > 0.005 ? `${(m.wadeDepth * 100).toFixed(0)} ${t('hud.cm')} ` : '';
+  const name = surfaceName(m.surface === 'road' ? 'asphalt' : m.surface);
+  const sink = m.sink > 0.015 ? `, ${t('hud.deep', { n: (m.sink * 100).toFixed(0) })}` : '';
+  const slip = Math.abs(m.slip) > 0.6 ? `, ${t('hud.slipping')}` : '';
+  return depth + name + sink + slip;
+}
+
+function failTale() {
+  if (!mission || !has(`fail.${mission.id}.out`)) return '';
+  if (sim.canContinue) {
+    const on = list(`fail.${mission.id}.on`);
+    return on.length ? on[run.falls % on.length] : '';
+  }
+  const m = sim.telemetry();
+  return m.onFoot === 'limp' ? t(`fail.${mission.id}.out`) : '';
+}
+
+const waiting = () => starting || (!!run && !run.over && !$('#card').hidden); // the starter or the story is still being read
 const ids = ['dist', 'air', 'drag', 'surface', 'lean', 'pitch', 'knee', 'wobble', 'axle', 'kick', 'torque'].reduce((o, k) => ({ ...o, [k]: $(`#g-${k}`) }), {});
 function hud() {
-  const m = sim.telemetry(), deg = (r) => `${(r * 57.296).toFixed(0).replace('-0', '0')}°`;
+  const m = sim.telemetry(), deg = (r) => `${(r * 57.296).toFixed(0).replace('-0', '0')}${t('unit.deg')}`;
   document.body.classList.toggle('plain', !(data ?? !mission)); $('[data-act=data]').classList.toggle('on', data ?? !mission);
   document.body.classList.toggle('dark', sim.cfg.scene.time === 'night');
   $('#goal').hidden = !run;
   if (run) {
-    $('#goal span').textContent = mission.limit ? `${mission.title}, ${clock(Math.max(0, mission.limit - run.time))} left` : `${mission.title}, ${clock(run.time)}`;
+    const title = titleOf(mission);
+    $('#goal span').textContent = mission.limit ? t('hud.left', { title, time: clock(Math.max(0, mission.limit - run.time)) }) : t('hud.clock', { title, time: clock(run.time) });
     $('#goal b').style.width = `${run.along * 100}%`;
-    if (run.late && $('#fall').hidden) showEnd('Too late', [], mission.late);
+    if (run.late && $('#fall').hidden) showEnd(t('hud.tooLate'), [], has(`mission.${mission.id}.late`) ? t(`mission.${mission.id}.late`) : '');
   }
   $('#speed b').textContent = Math.abs(m.speed * 3.6).toFixed(0);
-  ids.dist.textContent = `${m.x.toFixed(0).replace('-0', '0')}${run ? ` of ${mission.distance}` : ''} m`;
-  ids.air.textContent = `${Math.abs(m.air).toFixed(0)} N`;
-  ids.drag.textContent = `${m.wade.toFixed(0)} N`;
-  ids.surface.textContent = m.airborne ? 'in the air' : (m.wadeDepth > 0.005 ? `${(m.wadeDepth * 100).toFixed(0)} cm ` : '') + (m.surface === 'road' ? 'asphalt' : m.surface) + (m.sink > 0.015 ? `, ${(m.sink * 100).toFixed(0)} cm deep` : '') + (Math.abs(m.slip) > 0.6 ? ', slipping' : '');
+  ids.dist.textContent = `${m.x.toFixed(0).replace('-0', '0')}${run ? ` ${t('hud.of')} ${mission.distance}` : ''} ${t('hud.m')}`;
+  ids.air.textContent = `${Math.abs(m.air).toFixed(0)}${t('unit.n')}`;
+  ids.drag.textContent = `${m.wade.toFixed(0)}${t('unit.n')}`;
+  ids.surface.textContent = surfaceLine(m);
   ids.lean.textContent = m.fallen ? '–' : deg(m.lean);
   ids.pitch.textContent = m.fallen ? '–' : deg(m.pitch);
   ids.knee.textContent = m.fallen ? '–' : deg(Math.max(0, m.knee));
-  ids.wobble.textContent = m.fallen ? '–' : `${(m.wobble * 57.296).toFixed(0)} °/s`;
-  ids.axle.textContent = `${(m.axleAngle * 57.296).toFixed(1).replace('-0.0', '0.0')}°`;
+  ids.wobble.textContent = m.fallen ? '–' : `${(m.wobble * 57.296).toFixed(0)}${t('unit.dps')}`;
+  ids.axle.textContent = `${(m.axleAngle * 57.296).toFixed(1).replace('-0.0', '0.0')}${t('unit.deg')}`;
   kick = Math.max(Math.abs(m.kick), kick * 0.97); // hold peaks long enough to read
-  ids.kick.textContent = `${kick.toFixed(0)} N·m`;
-  ids.torque.textContent = `${m.torque.toFixed(0).replace('-0', '0')} N·m`;
+  ids.kick.textContent = `${kick.toFixed(0)}${t('unit.nm')}`;
+  ids.torque.textContent = `${m.torque.toFixed(0).replace('-0', '0')}${t('unit.nm')}`;
   $('#load b').style.width = `${m.load * 100}%`;
   $('#load').classList.toggle('high', m.load > 0.75);
   const rising = !m.fallen && Math.abs(m.rise) > 0.015;
   $('#rise').hidden = !rising;
-  if (rising) $('#rise').textContent = `Pedals up ${deg(Math.abs(m.rise))}${m.riseReason ? `: ${m.riseReason} limit` : ''}`;
+  if (rising) {
+    const why = m.riseReason ? t('hud.limit', { why: t(m.riseReason === 'speed' ? 'hud.speed' : 'hud.torqueLimit') }) : '';
+    $('#rise').textContent = `${t('hud.pedals', { deg: deg(Math.abs(m.rise)) })}${why ? `: ${why}` : ''}`;
+  }
   $('[data-act=pause]').classList.toggle('on', paused);
   $('[data-act=slow]').classList.toggle('on', slow);
   $('[data-act=forces]').classList.toggle('on', view.forces);
   $('#save').hidden = !m.saving || m.fallen;
-  if (m.notice && !m.fallen) { noticed = sim.t; if ($('#notice').textContent !== m.notice) $('#notice').textContent = m.notice; }
+  if (m.notice && !m.fallen) { noticed = sim.t; const note = say(m.notice); if ($('#notice').textContent !== note) $('#notice').textContent = note; }
   $('#notice').hidden = m.fallen || sim.t - noticed > 0.7; // stays long enough to read
   if (m.fallen && !run?.over) {
     // Wait for the outcome, then say how it went.
-    const end = { stood: Math.abs(m.exitSpeed) < 1.5 ? 'You stepped off and stayed on your feet.' : 'You jumped off, ran it out and stayed on your feet.', dive: 'Going down on your hands…', limp: 'You went down.' }[m.onFoot];
+    const end = { stood: Math.abs(m.exitSpeed) < 1.5 ? t('hud.stoodSlow') : t('hud.stoodFast'), dive: t('hud.dive'), limp: t('hud.limp') }[m.onFoot];
     if (m.onFoot === 'dive') dived = true;
-    const text = `${m.reason}. ${m.onFoot === 'limp' && dived ? 'You could not stay on your feet and went down on your hands.' : end ?? 'Jumping off…'}`;
-    showEnd(text, m.why, m.tip);
+    const text = `${say(m.reason)}. ${m.onFoot === 'limp' && dived ? t('hud.hands') : end ?? t('hud.jumping')}`;
+    showEnd(text, (m.why ?? []).map(say), m.tip ? say(m.tip) : m.tip);
     $('#fall [data-act=continue]').hidden = !sim.canContinue;
     // The story's comment comes last, once it is clear whether he can go on.
-    const story = mission && FAILS[mission.id], tale = !story ? '' : sim.canContinue ? story.on[run.falls % story.on.length] : m.onFoot === 'limp' ? story.out : '';
+    const tale = failTale();
     if ($('#fall .tale').textContent !== tale) $('#fall .tale').textContent = tale;
     $('#fall .tale').hidden = !tale;
   }
@@ -148,7 +254,7 @@ function hud() {
 /** Advance the fixed-step simulation by some wall-clock time. */
 function advance(seconds) {
   controls.read(sim.input);
-  if (run?.over) Object.assign(sim.input, { lean: sim.speed > 1 ? -1 : 0, hard: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
+  if (run?.over) Object.assign(sim.input, { lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
   owed = Math.min(owed + seconds, 0.05); // a slow computer slows the ride instead of jumping
   while (owed >= sim.cfg.dt) {
     sim.step(); owed -= sim.cfg.dt;
@@ -168,11 +274,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// A link to a free ride or an open mission leads there; otherwise the story goes on where it stopped.
-const linked = MISSIONS.find((m) => location.hash === `#mission=${m.id}` && progress.open(m.id));
+onLang(redraw);
+fillLangs();
 refresh();
-if (location.hash.includes('=') && !location.hash.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
-  mission = linked ?? progress.next ?? MISSIONS[0];
-  if (progress.count || linked) pick(mission); else { newRide(); panelOpen(true); }
-}
+newRide();
+if (!seenStart()) showStart(); else boot();
 requestAnimationFrame(frame);

@@ -6,7 +6,7 @@ export const FLAT = { terrain: { roughness: 0 } };
 export function ride(overrides, seconds, script = () => ({}), watch = () => {}) {
   const sim = new Simulator(overrides);
   while (sim.t < seconds && !sim.fallen) {
-    Object.assign(sim.input, { lean: 0, hard: false, crouch: 0, extend: false, swing: 0 }, script(sim.t, sim));
+    Object.assign(sim.input, { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0 }, script(sim.t, sim));
     sim.step();
     watch(sim);
   }
