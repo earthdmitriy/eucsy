@@ -42,7 +42,7 @@ Needs Node 20 or newer; there are no packages to install.
 
 ```sh
 npm start        # http://localhost:5173, reload to see changes
-npm test         # headless rides that check the measured criteria
+npm test         # headless rides that check the measured criteria; see tests/README.md
 npm run build    # rebuild dist/eucsy.html
 npm run pages    # rebuild and publish to GitHub Pages
 node scripts/pid-noise.js 0.4   # does a turning axle disturb balancing?

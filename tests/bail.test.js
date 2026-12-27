@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Simulator } from '../src/sim/simulator.js';
-import { ride } from './helpers.js';
+import { advance, ride, sim } from './helpers.js';
 
 /** Rolls at v m/s on the flat, then something goes wrong. */
 function trouble(v, kind) {
-  const s = new Simulator({ terrain: { roughness: 0 }, rider: { awareness: 0 } }); // or he would ease off by himself
-  for (let i = 0; i < 150; i++) s.step();
+  const s = sim({ terrain: { roughness: 0 }, rider: { awareness: 0 } }); // or he would ease off by himself
+  advance(s, 0.15);
   for (const b of s.world.bodies) b.vx += v;
   s.wheel.w -= v / s.cfg.wheel.radius;
   s.cruise = v;
-  for (let i = 0; i < 300; i++) s.step();
+  advance(s, 0.3);
   if (kind === 'motor') s.cfg.motor.maxCurrent = 35;
   if (kind === 'ice') { const ice = { name: 'ice', mu: 0.05, roll: 0.01 }; s.terrain.surfaceAt = () => ice; }
   if (kind === 'knock') for (const b of [s.wheel, s.chassis]) b.vx -= 0.35 * v + 0.5;
@@ -33,18 +32,18 @@ function outcome(s) {
 }
 
 test('FR-030: the rider fights a tilt with counter-lean and arm swing, and often wins', () => {
-  const s = new Simulator({ terrain: { roughness: 0 } });
-  for (let i = 0; i < 1000; i++) s.step();
+  const s = sim({ terrain: { roughness: 0 } });
+  advance(s, 1);
   s.chassis.w -= 9; // a sharp kick, nose down
   let swung = 0;
-  for (let i = 0; i < 3000; i++) { s.step(); if (s.saving) swung = Math.max(swung, Math.abs(s.rider.arms[0].upper.w)); }
+  for (let i = 0, n = Math.round(3 / s.cfg.dt); i < n; i++) { s.step(); if (s.saving) swung = Math.max(swung, Math.abs(s.rider.arms[0].upper.w)); }
   assert.ok(s.saves > 0 && swung > 4, `saves ${s.saves}, arm speed ${swung}`);
   assert.equal(s.fallen, false);
   for (const v of [2, 5, 7]) assert.equal(trouble(v, 'knock').fallen, false, `knock at ${v} m/s`);
 });
 
 test('FR-030: the arms start on their own before a full save, and stay calm in ordinary riding', () => {
-  const calm = new Simulator({ terrain: { roughness: 0 } });
+  const calm = sim({ terrain: { roughness: 0 } });
   let fast = 0;
   while (calm.t < 12) { calm.input.lean = calm.t > 2 && calm.t < 6 ? 1 : 0; calm.step(); fast = Math.max(fast, Math.abs(calm.rider.swing)); }
   assert.equal(fast, 0, 'no windmilling on a smooth road');
@@ -99,7 +98,7 @@ test('FR-032: feet never pass through the pedals on rough ground', () => {
 
 test('FR-039: a fall names what started it, in order', (t) => {
   // A rock on flat road, hit at speed while leaning hard.
-  const s = new Simulator({ terrain: { roughness: 0 } });
+  const s = sim({ terrain: { roughness: 0 } });
   const rock = { kind: 'rock', from: 60, to: 60.4, pts: [[60, 0], [60.08, 0.07], [60.22, 0.1], [60.34, 0.05], [60.4, 0]] };
   const chunk = s.terrain.chunk(1), k = chunk.X.findIndex((x) => x >= 60);
   const cut = chunk.X.filter((x) => x >= 60 && x <= 60.4).length;
@@ -114,7 +113,7 @@ test('FR-039: a fall names what started it, in order', (t) => {
   assert.ok(s.why.length >= 2 && s.tip);
 
   // On flat ground with a weak motor nothing was hit, and nothing is blamed.
-  const weak = new Simulator({ terrain: { roughness: 0 }, motor: { maxCurrent: 40 } });
+  const weak = sim({ terrain: { roughness: 0 }, motor: { maxCurrent: 40 } });
   while (weak.t < 20 && !weak.fallen) { weak.input.lean = 1; weak.input.hard = true; weak.step(); }
   assert.match(weak.reason.key, /overload/);
   assert.ok(!weak.why.some((w) => /hit|flight/.test(w.key)));

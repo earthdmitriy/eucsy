@@ -5,8 +5,7 @@ import { configure, defaults } from '../src/sim/config.js';
 import { applyPreset } from '../src/sim/presets.js';
 import { motorLimits } from '../src/sim/motor.js';
 import { Rider } from '../src/sim/rider.js';
-import { Simulator } from '../src/sim/simulator.js';
-import { FLAT, ride } from './helpers.js';
+import { advance, DT, FLAT, ride, sim, stepsOf } from './helpers.js';
 
 test('SC-002: lean reaches 20 km/h within 8 s, leaning back stops without a fall', () => {
   let fast = 0;
@@ -23,7 +22,7 @@ test('US1: with no input the rider holds speed', () => {
 });
 
 test('US1: normal lean is added over the lean that holds speed against air', () => {
-  const s = new Simulator({ terrain: { roughness: 0, obstacles: false }, rider: { awareness: 0 } });
+  const s = sim({ terrain: { roughness: 0, obstacles: false }, rider: { awareness: 0 } });
   s.input.lean = 1;
   while (s.t < 25 && s.speed < 12 && !s.fallen) s.step();
   const mass = s.cfg.euc.mass + s.rider.totalMass, air = Math.abs(s.airDrag);
@@ -38,7 +37,7 @@ test('US1: normal lean is added over the lean that holds speed against air', () 
 test('US1: hold speed still runs on a slope, but drag lean is not enough to keep it', () => {
   const track = (deg) => ({ terrain: { roughness: 0, obstacles: false, track: [['road', 50], ['road', 120, deg], ['road', 40]] }, rider: { awareness: 0 } });
   const released = (deg) => {
-    const s = new Simulator(track(deg));
+    const s = sim(track(deg));
     while (s.t < 20 && s.speed < 5) { s.input.lean = 1; s.step(); }
     s.input.lean = 0;
     while (s.t < 25 && s.wheel.x < 48 && !s.fallen) s.step();
@@ -50,12 +49,12 @@ test('US1: hold speed still runs on a slope, but drag lean is not enough to keep
   assert.ok(up.v1 < up.v0 - 1, `climb ${up.v0} -> ${up.v1}`);
   assert.ok(down.v1 > down.v0 + 1, `descent ${down.v0} -> ${down.v1}`);
   assert.ok(up.lean > 0 && up.lean < 0.08, `climb hold lean ${up.lean}`);
-  const climb = new Simulator(track(10));
+  const climb = sim(track(10));
   while (climb.t < 25 && climb.wheel.x < 60 && !climb.fallen) { climb.input.lean = climb.speed < 4 ? 1 : 0; climb.step(); }
   const held = climb.speed;
   while (climb.t < 40 && climb.wheel.x < 90 && !climb.fallen) { climb.input.lean = 1; climb.step(); }
   assert.ok(!climb.fallen && climb.speed > 1.5, `→ on the climb ${held} -> ${climb.speed}`);
-  const brake = new Simulator(track(-10));
+  const brake = sim(track(-10));
   while (brake.t < 20 && brake.speed < 5) { brake.input.lean = 1; brake.step(); }
   brake.input.lean = 0;
   while (brake.t < 30 && brake.wheel.x < 70 && !brake.fallen) brake.step();
@@ -70,7 +69,7 @@ test('US1/FR-006: a hard lean on a weak motor saturates it and ends in a fall', 
 });
 
 test('FR-007: over-leaning a standard motor goes faster than a normal lean, but the pedals warn first', () => {
-  const s = new Simulator(FLAT);
+  const s = sim(FLAT);
   let warned = 0;
   while (s.t < 40 && !s.fallen) { Object.assign(s.input, { lean: 1, hard: true }); s.step(); if (!warned && s.balancer.setpoint < -0.015) warned = s.t; }
   assert.ok(warned && warned < s.t - 0.8, `warned at ${warned}, ended at ${s.t}`);
@@ -89,7 +88,7 @@ test('FR-006: voltage and winding set the natural speed limit, winding and curre
 
 /** Rides with a normal lean and notes how far the pedals rose, and why. */
 const limited = (over, seconds = 60, prepare = () => {}) => {
-  const s = new Simulator({ ...FLAT, ...over }), why = new Set();
+  const s = sim({ ...FLAT, ...over }), why = new Set();
   prepare(s);
   let rise = 0;
   while (s.t < seconds && !s.fallen) { s.input.lean = 1; s.step(); rise = Math.max(rise, -s.balancer.setpoint); if (s.balancer.reason) why.add(s.balancer.reason); }
@@ -151,7 +150,7 @@ test('FR-024: bent knees flex over rough ground and pass on less shock than stra
       let vy = 0, a = 0;
       ride({ terrain: { seed, roughness: 0.4 } }, 20, (time, s) => ({ lean: s.speed < 5 && time < 4 ? 1 : 0, extend }), (s) => {
         const v = s.rider.torso.vy;
-        a += ((v - vy) / 0.001 - a) * 0.12; vy = v;
+        a += ((v - vy) / s.cfg.dt - a) * 0.12; vy = v;
         if (!extend) flex = Math.max(flex, s.telemetry().knee * 57.3);
         if (s.wheel.x > 30) { q += a * a; n++; }
       });
@@ -188,7 +187,7 @@ test('US3: the arm-swing boost gives drive at once and then fades', (t) => {
     return o;
   };
   const base = run(0), fwd = run(1), back = run(-1);
-  const extra = (a, from, to) => a.reduce((s, [t0, q], i) => (t0 > from && t0 < to ? s + (q - base[i][1]) * 0.001 : s), 0);
+  const extra = (a, from, to) => a.reduce((s, [t0, q], i) => (t0 > from && t0 < to ? s + (q - base[i][1]) * DT : s), 0);
   t.diagnostic(`extra drive N·m·s: first 0.25 s ${extra(fwd, 0, 0.25).toFixed(1)}, 1.2-1.9 s ${extra(fwd, 1.2, 1.9).toFixed(1)}`);
   assert.ok(extra(fwd, 0, 0.25) > 4 && extra(back, 0, 0.25) < -4);
   assert.ok(Math.abs(extra(fwd, 1.2, 1.9)) < 3, 'faded while still spinning');
@@ -257,8 +256,8 @@ test('FR-040: every wheel jumps at least 10 cm: straight first, then off the gro
     let low = Infinity, high = 0;
     for (const v of [0, key === 'city' ? 4 : 7]) for (const down of [0.15, 0.4, 0.7, 1.3]) {
       const cfg = configure({ terrain: { roughness: 0 } }, defaults());
-      const s = new Simulator(key ? applyPreset(cfg, key) : cfg), R = s.cfg.wheel.radius;
-      for (let i = 0; i < 150; i++) s.step();
+      const s = sim(key ? applyPreset(cfg, key) : cfg), R = s.cfg.wheel.radius;
+      advance(s, 0.15);
       for (const b of s.world.bodies) b.vx += v;
       s.wheel.w -= v / R; s.cruise = v;
       while (s.t < 1.6) s.step();
@@ -287,7 +286,7 @@ test('FR-040: every wheel jumps at least 10 cm: straight first, then off the gro
 test('FR-038: crouch and jump are quick, and the ride goes on at the same speed', (t) => {
   for (const [name, preset, v] of [['default', null, 5], ['default', null, 10], ['city', 'city', 5], ['cityPlus', 'cityPlus', 5], ['offroad', 'offroad', 5], ['road', 'road', 10]]) {
     const cfg = configure({ terrain: { roughness: 0 } }, defaults());
-    const s = new Simulator(preset ? applyPreset(cfg, preset) : cfg);
+    const s = sim(preset ? applyPreset(cfg, preset) : cfg);
     const until = (time, input, watch = () => {}) => { while (s.t < time && !s.fallen) { Object.assign(s.input, { lean: 0, crouch: 0, extend: false }, input); s.step(); watch(); } };
     while (s.speed < v && s.t < 15) until(s.t + 0.01, { lean: 1 });
     until(s.t + 5, {});
@@ -321,7 +320,7 @@ test('FR-025: holding extend rides on straight legs, without a jump', () => {
 
 test('US5: hard drive spins the wheel on sand but not on road; sand drags', () => {
   const on = (surface, script) => {
-    const s = new Simulator(FLAT);
+    const s = sim(FLAT);
     s.terrain.surfaceAt = () => s.terrain.surfaces[surface];
     let slip = 0;
     while (s.t < 4 && !s.fallen) { Object.assign(s.input, script(s.t)); s.step(); slip = Math.max(slip, s.telemetry().slip); }
@@ -344,20 +343,20 @@ test('FR-028: a fall turns the motor off and the wheel comes to rest', () => {
     });
     assert.ok(s.fallen, 'a half-metre step ends the ride');
     const x = s.wheel.x;
-    for (let i = 0; i < 250; i++) s.step(); // the push off the pedals
-    for (let i = 0; i < 15000; i++) { s.step(); assert.equal(s.balancer.torque, 0); }
+    advance(s, 0.25); // the push off the pedals
+    for (let i = 0, n = stepsOf(s, 15); i < n; i++) { s.step(); assert.equal(s.balancer.torque, 0); }
     assert.ok(Math.abs(s.speed) < 0.1, `still rolling at ${s.speed}`);
     assert.ok(Math.abs(s.wheel.x - x) < 25, `rolled ${s.wheel.x - x} m`);
   }
 });
 
 test('FR-018: after a fast fall the body is a ragdoll that comes to rest on the ground', () => {
-  const s = new Simulator(FLAT);
+  const s = sim(FLAT);
   for (const b of s.world.bodies) b.vx += 14;
   s.wheel.w -= 14 / s.cfg.wheel.radius;
-  for (let i = 0; i < 200; i++) s.step();
+  advance(s, 0.2);
   s.leaveWheel('test');
-  for (let i = 0; i < 12000; i++) s.step();
+  advance(s, 12);
   assert.ok(s.rider.limp);
   assert.ok(s.rider.torso.y < 0.7 && s.rider.bodies.every((b) => b.y > -0.1 && Number.isFinite(b.x)));
   assert.ok(Math.hypot(s.rider.torso.vx, s.rider.torso.vy) < 0.5);
@@ -376,7 +375,7 @@ test('moderate terrain is rideable without touching the keys', (t) => {
 });
 
 test('SC-006: at least 5 times faster than real time on rough terrain', (t) => {
-  const s = new Simulator({ terrain: { roughness: 0.6 } });
+  const s = sim({ terrain: { roughness: 0.6 } });
   const t0 = performance.now();
   while (s.t < 10) { s.input.lean = s.t < 3 ? 1 : 0; s.step(); }
   const x = 10000 / (performance.now() - t0);
@@ -387,8 +386,8 @@ test('SC-006: at least 5 times faster than real time on rough terrain', (t) => {
 /** Rolls at v m/s on the flat, settled. */
 const rolling = (key, v) => {
   const cfg = configure({ terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults());
-  const s = new Simulator(key ? applyPreset(cfg, key) : cfg);
-  for (let i = 0; i < 150; i++) s.step();
+  const s = sim(key ? applyPreset(cfg, key) : cfg);
+  advance(s, 0.15);
   for (const b of s.world.bodies) b.vx += v;
   s.wheel.w -= v / s.cfg.wheel.radius; s.cruise = v;
   while (s.t < 1.5) s.step();
@@ -413,7 +412,7 @@ test('FR-047: the rider swings from full lean back to full lean forward in a mom
 
 test('FR-047: pendulum: the body swings to and fro while the wheel moves less than a metre', (t) => {
   for (const period of [1.2, 1.6, 2]) {
-    const s = new Simulator({ ...FLAT, rider: { awareness: 0 } }), P = Math.round(period * 1000), x = [];
+    const s = sim({ ...FLAT, rider: { awareness: 0 } }), P = stepsOf(s, period), x = [];
     while (s.t < 1.5) s.step();
     let lo = 0, hi = 0;
     for (let i = 0; i < 6 * P; i++) {
@@ -458,10 +457,10 @@ test('FR-117: thrown into the air, the rider stays with the wheel until it lands
   let flights = 0;
   for (const wheel of ['cityPlus', 'offroad']) for (const v of [7, 8, 9, 10]) {
     const track = [['road', 20], ...Array(6).fill(['roller', 9, 0, 0.75])];
-    const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0, track }, rider: { awareness: 0 } }, defaults()), wheel));
+    const s = sim(applyPreset(configure({ terrain: { roughness: 0, track }, rider: { awareness: 0 } }, defaults()), wheel));
     while (s.t < 30 && !s.fallen && s.wheel.x < 74) {
       s.input.lean = s.speed < v ? 1 : 0; s.step();
-      if (s.airTime > 0.1 && s.airTime < 0.102) flights++;
+      if (s.airTime > 0.1 && s.airTime <= 0.1 + s.cfg.dt) flights++;
       if (s.fallen && s.airTime > 0.02) assert.ok(Math.abs(s.chassis.a) >= 1.2 || Math.abs(s.rider.lean) >= 1.4 || s.bodyHits.some(([, h]) => h.live.length), `${wheel} at ${v} m/s: ${s.reason?.key}`);
     }
   }
@@ -471,14 +470,14 @@ test('FR-117: thrown into the air, the rider stays with the wheel until it lands
 test('FR-118: leaning back never asks more of the motor than it has: braking is safe on flat ground and in sand', () => {
   const brake = (wheel, kmh, ground, from) => {
     const track = [['road', 30], [ground, 7], ['road', 60]];
-    const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0, sandMu: 0.4, track }, rider: { awareness: 0 } }, defaults()), wheel));
+    const s = sim(applyPreset(configure({ terrain: { roughness: 0, sandMu: 0.4, track }, rider: { awareness: 0 } }, defaults()), wheel));
     let back = false, full = 0;
     while (s.t < 40 && !s.fallen && !(back && s.speed < 0.6)) {
       back ||= s.wheel.x >= from;
       // On sand he is already leaning for the drag, so the last metres are left to that lean.
       s.input.lean = back ? -1 : s.wheel.x < from - 4 && s.speed < kmh / 3.6 - 0.1 ? 1 : 0;
       s.step();
-      if (back && s.balancer.torque > 0 && s.balancer.saturated) full++;
+      if (back && s.balancer.torque > 0 && s.balancer.saturated) full += s.cfg.dt * 1000;
     }
     assert.equal(s.reason, null, `${wheel} at ${kmh} km/h on ${ground}`);
     assert.ok(full < (ground === 'sand' ? 500 : 100), `${wheel} at ${kmh} km/h on ${ground}: the motor was at its limit for ${full} ms`);
@@ -489,15 +488,15 @@ test('FR-118: leaning back never asks more of the motor than it has: braking is 
 
 test('FR-119: hips and arms help him to lean back, so the motor has less to speed up than if he were stiff', (t) => {
   const surge = (wheel, kmh, stiff) => {
-    const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults()), wheel)), R = s.rider;
+    const s = sim(applyPreset(configure({ terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults()), wheel)), R = s.rider;
     if (stiff) { const update = R.update.bind(R); R.update = (dt, intent, footing) => update(dt, { ...intent, back: false }, footing); }
     while (s.t < 30 && s.speed < kmh / 3.6) { s.input.lean = 1; s.step(); }
     s.input.lean = 0;
-    for (let i = 0; i < 4000; i++) s.step();
+    advance(s, 4);
     const before = s.balancer.torque, hands = R.arms[0].upper.a - R.torso.a;
     let sum = 0, back = 0;
     s.input.lean = -1;
-    for (let i = 0; i < 600 && R.lean > -0.1; i++) { s.step(); sum += Math.max(0, s.balancer.torque - before) / 1000; back = Math.min(back, R.arms[0].upper.a - R.torso.a - hands); }
+    for (let i = 0, n = stepsOf(s, 0.6); i < n && R.lean > -0.1; i++) { s.step(); sum += Math.max(0, s.balancer.torque - before) * s.cfg.dt; back = Math.min(back, R.arms[0].upper.a - R.torso.a - hands); }
     assert.ok(R.lean <= -0.1 && !s.fallen);
     return { sum, back };
   };
@@ -510,14 +509,14 @@ test('FR-119: hips and arms help him to lean back, so the motor has less to spee
 
 test('FR-050: careful bends the knees a little more, and that softens bumps', (t) => {
   const stand = (careful) => {
-    const s = new Simulator({ terrain: { roughness: 0, obstacles: false } });
+    const s = sim({ terrain: { roughness: 0, obstacles: false } });
     while (s.t < 2 && !s.fallen) { s.input.careful = careful; s.step(); }
     return { crouch: s.rider.crouch, knee: s.telemetry().knee * 57.3 };
   };
   const plain = stand(false), careful = stand(true);
   assert.ok(careful.knee > plain.knee + 4, `knee ${careful.knee.toFixed(1)} vs ${plain.knee.toFixed(1)}`);
   assert.ok(careful.crouch < 0.25, `careful crouch ${careful.crouch} stays short of a jump`);
-  const hop = new Simulator({ terrain: { roughness: 0, obstacles: false } });
+  const hop = sim({ terrain: { roughness: 0, obstacles: false } });
   while (hop.t < 2 && !hop.fallen) { hop.input.careful = true; hop.step(); }
   hop.input.extend = true;
   while (hop.t < 2.4 && !hop.fallen) { hop.input.careful = true; hop.step(); }
@@ -529,7 +528,7 @@ test('FR-050: careful bends the knees a little more, and that softens bumps', (t
       let vy = 0, a = 0;
       ride({ terrain: { seed, roughness: 0.4 }, rider: { awareness: 0 } }, 12, (time, s) => ({ lean: s.speed < 5 && time < 4 ? 1 : 0, careful: carefulOn }), (s) => {
         const v = s.rider.torso.vy;
-        a += ((v - vy) / 0.001 - a) * 0.12; vy = v;
+        a += ((v - vy) / s.cfg.dt - a) * 0.12; vy = v;
         if (s.wheel.x > 20) { q += a * a; n++; }
       });
     }
@@ -565,14 +564,14 @@ test('FR-050: careful keeps the wheel from digging into mud and from falling on 
 
 test('FR-050: careful notices a log with more time left, and the balance reflex starts sooner', () => {
   const see = (careful) => {
-    const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
+    const s = sim({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
     while (s.t < 20 && !s.fallen && s.judgement.notice?.key !== 'say.upright') { s.input.lean = 1; s.input.careful = careful; s.step(); }
     return (40 - s.wheel.x) / Math.max(s.speed, 0.5);
   };
   const plain = see(false), careful = see(true);
   assert.ok(careful > plain, `careful had ${careful.toFixed(2)} s left, plain ${plain.toFixed(2)} s`);
   const lag = (carefulOn) => {
-    const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 24], ['log', 8, 0, 0.8], ['road', 20]] }, rider: { awareness: 0 } });
+    const s = sim({ terrain: { roughness: 0, obstacles: false, track: [['road', 24], ['log', 8, 0, 0.8], ['road', 20]] }, rider: { awareness: 0 } });
     while (s.t < 8 && s.speed < 5 && !s.fallen) { s.input.lean = 1; s.step(); }
     const saves0 = s.saves;
     let felt = null, saved = null;
@@ -588,9 +587,9 @@ test('FR-050: careful notices a log with more time left, and the balance reflex 
 
 test('FR-004: only tyre, rim and magnets spin; the stator turns with the body or the lever', () => {
   for (const type of ['linear', 'rigid', 'leading', 'trailing']) {
-    const s = new Simulator({ suspension: { type } }), { wheel: W } = s.cfg, share = 1 / s.wheel.ii / (W.mass * W.radius ** 2);
+    const s = sim({ suspension: { type } }), { wheel: W } = s.cfg, share = 1 / s.wheel.ii / (W.mass * W.radius ** 2);
     assert.ok(share > 0.35 && share < 0.55, `${type}: ${share}`);
   }
-  const body = (type) => 1 / new Simulator({ suspension: { type } }).chassis.ii;
+  const body = (type) => 1 / sim({ suspension: { type } }).chassis.ii;
   assert.ok(body('linear') > body('leading'));
 });

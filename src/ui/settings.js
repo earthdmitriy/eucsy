@@ -59,7 +59,7 @@ export const GROUPS = [
     { type: 'select', path: 'euc.tread', label: 'set.tread', options: Object.fromEntries(Object.keys(TREADS).map((k) => [k, k])), names: 'tread' },
     range('euc.tyreInch', 'set.tyre', 1.75, 6, 0.25, num('unit.inch', 1, 2)),
     range('motor.diameter', 'set.motorD', 0.16, 0.5, 0.01, num('unit.mm', 1000)),
-    range('motor.power', 'set.motorP', 500, 30000, 100, num('unit.kw', 0.001, 1), true),
+    range('motor.power', 'set.motorP', 250, 30000, 50, num('unit.kw', 0.001, 1), true),
     range('motor.batteryPower', 'set.battP', 500, 40000, 100, num('unit.kw', 0.001, 1), true),
     range('motor.voltage', 'set.volt', 40, 260, 1, num('unit.v'), true),
     range('motor.winding', 'set.wind', 0.4, 2, 0.01, num('unit.pct', 100), true),

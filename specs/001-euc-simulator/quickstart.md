@@ -18,4 +18,4 @@
 | Bail-out | Ride at 15 km/h, then drop the motor current limit under EUC to 40 A and press → | "Catching balance", then he jumps off and runs to a stop |
 | 6 Axle noise | Trailing lever, roughness 0.4; under Motor set the time to cancel drag to 40 ms, then ride again on the four-bar lever | Lever kick spikes on every bump with the trailing lever, and stays at zero on the four-bar |
 
-`npm test` runs every measured criterion. `node scripts/pid-noise.js 0.4` prints the axle comparison.
+`npm test` runs every measured criterion; see [`tests/README.md`](../../tests/README.md). `node scripts/pid-noise.js 0.4` prints the axle comparison.

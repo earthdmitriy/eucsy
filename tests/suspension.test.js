@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { suspensionPath } from '../src/sim/suspension.js';
-import { Simulator } from '../src/sim/simulator.js';
-import { addBump, FLAT, ride } from './helpers.js';
+import { addBump, FLAT, ride, sim } from './helpers.js';
 
 const ALL = ['rigid', 'linear', 'trailing', 'leading', 'fourbar'], SPRUNG = ALL.slice(1);
 
@@ -30,7 +29,7 @@ test('SC-001: every variant carries a standing rider for 20 s and settles inside
 
 test('SC-004: suspension cuts the shock of a bump by at least 30%', (t) => {
   const shock = (type) => {
-    const s = new Simulator({ ...FLAT, suspension: { type } });
+    const s = sim({ ...FLAT, suspension: { type } });
     addBump(s);
     let peak = 0;
     while (s.t < 9) {

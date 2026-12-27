@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Simulator } from '../src/sim/simulator.js';
-import { ride } from './helpers.js';
+import { ride, sim } from './helpers.js';
 
 const seeds = ['q1', 'q3', 'q4', 'q7', 'q8', 'q9'];
 /** Six rough rides with the lean key held most of the time. */
@@ -36,7 +35,7 @@ test('FR-041: Shift overrides the rider', () => {
 });
 
 test('FR-041: awareness cancels forward lean and the rider stands upright', () => {
-  const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
+  const s = sim({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
   let least = Infinity, saw = false;
   while (s.t < 20 && s.wheel.x < 42 && !s.fallen) {
     s.input.lean = 1;
@@ -51,7 +50,7 @@ test('FR-041: awareness cancels forward lean and the rider stands upright', () =
 });
 
 test('FR-041: with → released, awareness brakes as before', () => {
-  const s = new Simulator({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
+  const s = sim({ terrain: { roughness: 0, obstacles: false, track: [['road', 40], ['log', 8, 0, 0.8], ['road', 40]] }, rider: { experience: 0, awareness: 30 } });
   while (s.t < 20 && s.speed < 6 && !s.fallen) { s.input.lean = 1; s.step(); }
   s.input.lean = 0;
   let least = Infinity, saw = false;

@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configure, defaults, sinkStep, TREADS, wadeForce, SURFACES } from '../src/sim/config.js';
-import { Simulator } from '../src/sim/simulator.js';
 import { Terrain } from '../src/sim/terrain.js';
 import { applyPreset } from '../src/sim/presets.js';
-import { ride } from './helpers.js';
+import { advance, every, ride, sim, stepsOf } from './helpers.js';
 
 const ALL = { kerbs: true, potholes: true, overhead: true, dirt: true, sand: true, ice: true, snow: true, water: true };
 const make = (o = {}) => new Terrain(configure({ terrain: { seed: 's', roughness: 0.5, ...o } }).terrain);
@@ -12,14 +11,14 @@ const far = (t) => t.features(0, 4000);
 
 /** Lays one patch on a flat road from 20 m on. */
 function road(patch, over = {}) {
-  const s = new Simulator({ terrain: { roughness: 0 }, rider: { awareness: 0 }, ...over });
+  const s = sim({ terrain: { roughness: 0 }, rider: { awareness: 0 }, ...over });
   for (let i = 0; i < 12; i++) s.terrain.chunk(i).patches = patch ? [{ from: i ? i * 40 : 20, to: i * 40 + 40, ...patch }] : [];
   return s;
 }
 /** Speed left after 2.5 s in the patch, upright, entering at v. */
 function coast(patch, v) {
   const s = road(patch, { rider: { awareness: 0, holdSpeed: false } });
-  for (let i = 0; i < 150; i++) s.step();
+  advance(s, 0.15);
   for (const b of s.world.bodies) { b.vx += v; b.x += 20; }
   s.wheel.w -= v / s.cfg.wheel.radius;
   while (s.t < 2.65 && !s.fallen) s.step();
@@ -45,7 +44,7 @@ test('FR-042: potholes vary in length and depth', () => {
 
 test('FR-043: low signs and branches hit a standing rider and miss a crouching one', () => {
   const pass = (kind, crouch, awareness = 0, y = 1.78, v = 5) => {
-    const s = new Simulator({ terrain: { roughness: 0, overhead: true }, rider: { awareness } });
+    const s = sim({ terrain: { roughness: 0, overhead: true }, rider: { awareness } });
     for (let i = 0; i < 6; i++) s.terrain.chunk(i).overhead = i === 1 ? [{ kind, from: 50, to: 50.6, y, sag: 0 }] : [];
     while (s.t < 25 && s.wheel.x < 60 && !s.fallen) { Object.assign(s.input, { lean: s.speed < v ? 1 : 0, crouch: crouch && s.wheel.x > 43 && s.wheel.x < 52 ? 1 : 0 }); s.step(); }
     return s;
@@ -115,13 +114,13 @@ test('FR-041: an experienced rider reads the surface', (t) => {
 test('FR-046: the momentum of the shell keeps it level when the wheel is knocked up', (t) => {
   // A 9 cm rock at speed throws the wheel into the air. inertia: factor on the shell's own.
   const over = (v, inertia) => {
-    const s = new Simulator({ terrain: { roughness: 0 }, rider: { awareness: 0 } });
+    const s = sim({ terrain: { roughness: 0 }, rider: { awareness: 0 } });
     s.chassis.ii /= inertia;
     const c = s.terrain.chunk(1), pts = [[50, 0], [50.08, 0.07], [50.22, 0.09], [50.36, 0.05], [50.42, 0]], k = c.X.findIndex((x) => x >= 50);
     c.X.splice(k, c.X.filter((x) => x >= 50 && x <= 50.42).length, ...pts.map((p) => p[0]));
     c.Y.splice(k, c.Y.length + pts.length - c.X.length, ...pts.map((p) => p[1]));
     for (const b of s.world.bodies) b.x += 38;
-    for (let i = 0; i < 150; i++) s.step();
+    advance(s, 0.15);
     for (const b of s.world.bodies) b.vx += v;
     s.wheel.w -= v / s.cfg.wheel.radius; s.cruise = v;
     let tilt = 0, rate = 0, air = 0;
@@ -143,12 +142,12 @@ test('FR-046: the momentum of the shell keeps it level when the wheel is knocked
 
 test('FR-049: a fat tyre takes the edge off small obstacles', (t) => {
   const over = (tyreInch, h, v = 8) => {
-    const s = new Simulator({ terrain: { roughness: 0 }, euc: { tyreInch }, rider: { awareness: 0 } });
+    const s = sim({ terrain: { roughness: 0 }, euc: { tyreInch }, rider: { awareness: 0 } });
     const c = s.terrain.chunk(1), pts = [[50, 0], [50.08, 0.75 * h], [50.22, h], [50.36, 0.55 * h], [50.42, 0]], k = c.X.findIndex((x) => x >= 50);
     c.X.splice(k, c.X.filter((x) => x >= 50 && x <= 50.42).length, ...pts.map((p) => p[0]));
     c.Y.splice(k, c.Y.length + pts.length - c.X.length, ...pts.map((p) => p[1]));
     for (const b of s.world.bodies) b.x += 38;
-    for (let i = 0; i < 300; i++) s.step();
+    advance(s, 0.3);
     for (const b of s.world.bodies) b.vx += v;
     s.wheel.w -= v / s.cfg.wheel.radius; s.cruise = v;
     let hit = 0;
@@ -163,7 +162,7 @@ test('FR-049: a fat tyre takes the edge off small obstacles', (t) => {
 
 test('FR-045: what lies under snow, water or grass is not seen, and he does not react to it', () => {
   const at = (kind, awareness) => {
-    const s = new Simulator({ terrain: { roughness: 0, snowDepth: 0.25, track: [['road', 40], [kind, 30]] }, rider: { experience: 1, awareness } });
+    const s = sim({ terrain: { roughness: 0, snowDepth: 0.25, track: [['road', 40], [kind, 30]] }, rider: { experience: 1, awareness } });
     const c = s.terrain.chunk(1), log = { kind: 'log', from: 55, to: 55.12, pts: [[55, 0], [55.06, 0.06], [55.12, 0]] }, k = c.X.findIndex((x) => x >= 55);
     c.X.splice(k, 1, 55, 55.06, 55.12); c.Y.splice(k, 1, c.Y[k], c.Y[k] + 0.06, c.Y[k]); c.items.push(log);
     return { s, log };
@@ -186,17 +185,17 @@ test('FR-044: deep snow and tall grass can bury a kerb; grass slows a little and
   assert.ok(buried > 0);
   const F = (cover, depth) => wadeForce(SURFACES.road, cover, depth, 6);
   assert.ok(F('grass', 0.25) > 10 && F('grass', 0.25) < 0.25 * F('snow', 0.2), `${F('grass', 0.25)} N`);
-  const s = new Simulator({ terrain: { roughness: 0, track: [['road', 30], ['grass', 100]] }, rider: { awareness: 0 } });
+  const s = sim({ terrain: { roughness: 0, track: [['road', 30], ['grass', 100]] }, rider: { awareness: 0 } });
   while (s.t < 30 && !s.fallen && s.wheel.x < 130) { s.input.lean = 1; s.step(); }
   assert.equal(s.reason, null);
 });
 
 test('FR-109: air pushes harder on a big rider standing tall than on a small one leaning or crouching', (t) => {
   const at = (rider, input) => {
-    const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0 }, rider: { awareness: 0, ...rider } }, defaults()), 'road'));
+    const s = sim(applyPreset(configure({ terrain: { roughness: 0 }, rider: { awareness: 0, ...rider } }, defaults()), 'road'));
     while (s.t < 40 && s.speed < 15) { s.input.lean = 1; s.step(); }
     Object.assign(s.input, { lean: 0, ...input });
-    for (let i = 0; i < 1500; i++) s.step();
+    advance(s, 1.5);
     return { k: s.airDrag / s.speed ** 2, s };
   };
   const tall = at({}, { extend: true }), low = at({}, { crouch: 1 }), over = at({}, { lean: 1, hard: true }), big = at({ mass: 110 }, { extend: true });
@@ -206,7 +205,7 @@ test('FR-109: air pushes harder on a big rider standing tall than on a small one
 
 test('FR-109: at speed the air helps to hold the rider up: the same lean takes less torque', (t) => {
   const torque = (drag) => {
-    const s = new Simulator(applyPreset(configure({ air: { drag }, terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults()), 'road'));
+    const s = sim(applyPreset(configure({ air: { drag }, terrain: { roughness: 0 }, rider: { awareness: 0 } }, defaults()), 'road'));
     let sum = 0, n = 0;
     while (s.t < 60 && s.speed < 19) {
       const mass = s.cfg.euc.mass + s.rider.totalMass, air = Math.abs(s.airDrag);
@@ -225,10 +224,10 @@ test('FR-109: at speed the air helps to hold the rider up: the same lean takes l
 const across = (ground, v, euc = {}, metres = 12) => {
   const c = applyPreset(configure({ terrain: { roughness: 0, track: [['road', 30], [ground, metres], ['road', 40]] }, rider: { awareness: 0, experience: 0 } }, defaults()), 'cityPlus');
   Object.assign(c.euc, euc);
-  const s = new Simulator(c);
+  const s = sim(c);
   let deep = 0, key = 0;
   while (s.t < 60 && !s.fallen && s.wheel.x < 34 + metres) {
-    if (s.steps % 100 === 0) { const u = s.rider.com?.vx ?? 0; key = key > 0 ? (u < v - 0.1 ? 1 : 0) : u < v - 0.6 ? 1 : u > v + 0.9 ? -1 : 0; s.input.lean = key; }
+    if (every(s, 0.1)) { const u = s.rider.com?.vx ?? 0; key = key > 0 ? (u < v - 0.1 ? 1 : 0) : u < v - 0.6 ? 1 : u > v + 0.9 ? -1 : 0; s.input.lean = key; }
     s.step(); deep = Math.max(deep, s.sink);
   }
   return { through: !s.fallen && s.wheel.x >= 34 + metres, deep: deep * 100, s };
@@ -248,7 +247,7 @@ test('FR-121: a wheel digs itself into sand and mud when it is slow, and stays u
 });
 
 test('FR-122: tread: slick for asphalt, knobs for loose ground, mixed in between', () => {
-  const mu = (tread, name) => new Simulator(configure({ euc: { tread } }, defaults())).terrain.surfaces[name].mu;
+  const mu = (tread, name) => sim(configure({ euc: { tread } }, defaults())).terrain.surfaces[name].mu;
   for (const [name, order] of [['road', ['offroad', 'mixed', 'road']], ['dirt', ['road', 'mixed', 'offroad']], ['sand', ['road', 'mixed', 'offroad']], ['mud', ['road', 'mixed', 'offroad']]]) {
     const [a, b, c] = order.map((k) => mu(k, name));
     assert.ok(a < b && b < c, `${name}: ${a}, ${b}, ${c}`);
@@ -261,9 +260,9 @@ test('FR-124: on gravel a wheel loses grip with speed, less with a suspension or
   const hold = (v, inch, suspension, ground = 'gravel') => {
     const cfg = applyPreset(configure({ terrain: { roughness: 0, ground }, rider: { awareness: 0 } }, defaults()), 'cityPlus');
     cfg.euc.tyreInch = inch; cfg.suspension.type = suspension;
-    const s = new Simulator(cfg);
+    const s = sim(cfg);
     let bite = 0, load = 0, n = 0;
-    while (s.t < 40 && !s.fallen && n < 3000) { const u = s.rider.com?.vx ?? 0; s.input.lean = u < v ? 1 : u > v + 0.15 ? -1 : 0; s.step(); if (n || s.speed > v * 0.95) { n++; bite += s.tyre.bite; load += s.tyre.load; } }
+    while (s.t < 40 && !s.fallen && n < stepsOf(s, 3)) { const u = s.rider.com?.vx ?? 0; s.input.lean = u < v ? 1 : u > v + 0.15 ? -1 : 0; s.step(); if (n || s.speed > v * 0.95) { n++; bite += s.tyre.bite; load += s.tyre.load; } }
     return bite / load;
   };
   const slow = hold(2.5, 2.5, 'rigid'), fast = hold(7, 2.5, 'rigid'), sprung = hold(7, 2.5, 'linear'), fat = hold(7, 6, 'rigid'), rock = hold(7, 2.5, 'rigid', 'stone');

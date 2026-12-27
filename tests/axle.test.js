@@ -2,11 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaults } from '../src/sim/config.js';
 import { Balancer } from '../src/sim/motor.js';
-import { Simulator } from '../src/sim/simulator.js';
-import { addBump, FLAT, ride } from './helpers.js';
+import { addBump, FLAT, ride, sim } from './helpers.js';
 
 const overBump = (type) => {
-  const s = new Simulator({ ...FLAT, suspension: { type } });
+  const s = sim({ ...FLAT, suspension: { type } });
   addBump(s);
   let turn = 0, error = 0, gap = 0;
   while (s.t < 9) {
@@ -31,9 +30,9 @@ test('FR-021: on a single lever the axle turns with the lever, by travel over le
 });
 
 test('FR-021: motor torque acts between wheel and lever, never on the shell directly', () => {
-  const s = new Simulator({ ...FLAT, suspension: { type: 'trailing' } });
+  const s = sim({ ...FLAT, suspension: { type: 'trailing' } });
   assert.notEqual(s.suspension.axle, s.chassis);
-  assert.equal(new Simulator(FLAT).suspension.axle.name, 'chassis');
+  assert.equal(sim(FLAT).suspension.axle.name, 'chassis');
 });
 
 test('FR-022: back-EMF drags the wheel after a turning stator, and fades as the current loop catches up', () => {

@@ -17,4 +17,6 @@ test('hostile or broken addresses fall back to safe values', () => {
   assert.equal(c.suspension.type, 'linear');
   assert.equal(c.dt, 0.001);
   assert.equal(c.motor.voltage, 40);
+  assert.equal(fromQuery('motor.power=100').motor.power, 250);
+  assert.equal(fromQuery('motor.power=250').motor.power, 250);
 });

@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configure, defaults, derive } from '../src/sim/config.js';
-import { Simulator } from '../src/sim/simulator.js';
 import { momentum } from '../src/physics/world.js';
 import { motorLimits } from '../src/sim/motor.js';
 import { applyPreset, currentPreset, PRESETS } from '../src/sim/presets.js';
 import { fromQuery, GROUPS, toQuery } from '../src/ui/settings.js';
-import { ride } from './helpers.js';
+import { ride, sim } from './helpers.js';
 
 const built = (over = {}) => derive(configure(over));
 const preset = (key, over = {}) => applyPreset(configure(over), key);
@@ -75,7 +74,7 @@ test('FR-035: every preset stands, rides and brakes; and jumps', (t) => {
 });
 
 test('FR-036: without pads the rider leans only until his weight reaches the pedal edge', () => {
-  const s = new Simulator({ terrain: { roughness: 0 }, euc: { pads: false, anklePad: false }, rider: { awareness: 0 } });
+  const s = sim({ terrain: { roughness: 0 }, euc: { pads: false, anklePad: false }, rider: { awareness: 0 } });
   let most = 0, past = 0;
   while (s.t < 5 && !s.fallen) {
     s.input.lean = 1; s.step();
@@ -118,7 +117,7 @@ test('FR-035: a preset is recognised, survives the address, and any change makes
 test('FR-108: the city wheel climbs 30 degrees at walking pace, and not at speed', () => {
   const climb = (v, fast = false) => {
     const cfg = applyPreset(configure({ terrain: { roughness: 0, track: [['road', 30], ['road', 20, 30]] }, rider: { awareness: 20 } }, defaults()), 'city');
-    const s = new Simulator(cfg);
+    const s = sim(cfg);
     let there = false;
     while (s.t < 60 && !s.fallen && s.wheel.x < 58) {
       if (s.speed >= v) there = true;
@@ -134,7 +133,7 @@ test('FR-108: the city wheel climbs 30 degrees at walking pace, and not at speed
 
 test('FR-120: the controller works from gyro, accelerometer and motor speed, not from the true tilt', (t) => {
   const worst = (type, track, lean, until, level = 0) => {
-    const s = new Simulator(applyPreset(configure({ sensor: { type }, terrain: { roughness: 0, track }, rider: { awareness: 0, experience: 0 } }, defaults()), 'offroad'));
+    const s = sim(applyPreset(configure({ sensor: { type }, terrain: { roughness: 0, track }, rider: { awareness: 0, experience: 0 } }, defaults()), 'offroad'));
     let error = 0, ground = 0;
     while (s.t < 20 && !s.fallen && s.wheel.x < until) {
       s.input.lean = lean(s); s.step();
@@ -155,15 +154,16 @@ test('FR-120: the controller works from gyro, accelerometer and motor speed, not
 });
 
 test('FR-125: momentum changes only by what tyre, air, ground and gravity put in', () => {
-  const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0, ground: 'meadow', track: [['road', 30], ['road', 30, 12]] }, rider: { awareness: 0 } }, defaults()), 'cityPlus'));
+  const s = sim(applyPreset(configure({ terrain: { roughness: 0, ground: 'meadow', track: [['road', 30], ['road', 30, 12]] }, rider: { awareness: 0 } }, defaults()), 'cityPlus'));
   let before = momentum(s.world.bodies).px, put = 0, worst = 0;
+  const every = Math.max(1, Math.round(0.1 / s.cfg.dt)), span = every * s.cfg.dt;
   while (s.t < 10) {
     s.input.lean = s.speed < 4 ? 1 : 0; s.step();
     for (const c of s.tyre.live) put += c.N.j * c.N.nx + c.T.j * c.T.nx;
     put -= s.cfg.dt * (s.airDrag + s.wade.force * s.wheel.vx / (Math.hypot(s.wheel.vx, s.wheel.vy) || 1));
-    if (s.steps % 100) continue;
+    if (s.steps % every) continue;
     const now = momentum(s.world.bodies).px;
-    if (s.t > 1) worst = Math.max(worst, Math.abs(now - before - put) / 0.1); // the drag formula is capped at a standstill
+    if (s.t > 1) worst = Math.max(worst, Math.abs(now - before - put) / span); // the drag formula is capped at a standstill
     before = now; put = 0;
   }
   assert.equal(s.reason, null); assert.ok(s.wheel.x > 35, 'on the climb');
@@ -171,7 +171,7 @@ test('FR-125: momentum changes only by what tyre, air, ground and gravity put in
 });
 
 test('FR-125: a wheel that rolls up a slope does not slip, and shows its speed along the slope', () => {
-  const s = new Simulator(applyPreset(configure({ terrain: { roughness: 0, track: [['road', 10], ['road', 200, 25]] }, rider: { awareness: 0 } }, defaults()), 'road'));
+  const s = sim(applyPreset(configure({ terrain: { roughness: 0, track: [['road', 10], ['road', 200, 25]] }, rider: { awareness: 0 } }, defaults()), 'road'));
   let slip = 0, n = 0;
   while (s.t < 25 && !s.fallen) { s.input.lean = s.speed < 3 ? 1 : 0; s.step(); if (s.t > 15) { slip += Math.abs(s.telemetry().slip); n++; } }
   assert.equal(s.reason, null);
