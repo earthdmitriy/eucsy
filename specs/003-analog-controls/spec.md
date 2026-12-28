@@ -35,7 +35,7 @@ keys ───────► lean, crouch, jump as before ───────
 
 **Awareness with the mouse held** only corrects a pointer that is in the wrong place. Pointer ahead and an obstacle coming: it is pulled back towards neutral, never past it. Pointer neutral or behind: nothing happens. He does not duck or hop on his own: that is up to the player.
 
-**Pointer above the wheel, mouse held**: he coasts. Air and rolling slow him down. On a descent steeper than about 24° he stands up onto the rear pads and brakes, because his heels alone cannot hold him there. With the pointer well ahead he lets it run.
+**Pointer above the wheel, mouse held**: he coasts. Air and rolling slow him down. On a descent steeper than about 24° he stands up onto the rear pads and brakes, because his heels alone cannot hold him there. With the pointer ahead he leans forward and lets it run, also from a standstill.
 
 **Pointer within his reach**: the tyre stays on the ground, however fast the pointer goes up and down. **Pointer flicked above his reach**: his legs run out and he takes off towards it.
 
@@ -78,6 +78,7 @@ keys ───────► lean, crouch, jump as before ───────
 - **FR-214**: With the mouse held he MUST still answer dropping pedals with his feet and swing his arms to keep his balance.
 - **FR-215**: The marks and the control zone MUST be drawn only while the mouse is held. All of them MUST be barely visible.
 - **FR-221**: The control zone MUST show the limits that hold him, and move smoothly. It MUST NOT depend on where the pointer is, nor on a wheel that spins freely in the air.
+- **FR-223**: On a steep descent a pointer ahead of standing MUST make him go and a pointer at standing or behind MUST make him brake, at any speed and from a standstill.
 - **FR-207**: With the mouse held, the anchor MUST stay in one place on the screen and the scale MUST not follow the speed, so that a cursor at rest is a rider at rest.
 - **FR-208**: The keys MUST ride as before. A held mouse MUST win over them. With the mouse, Shift MUST override awareness and Ctrl MUST keep the lean careful.
 - **FR-216**: Let go, the pointer MUST glide back to standing by itself before the keys take over. A key MUST end the glide at once, unless he is in the air.
@@ -87,8 +88,8 @@ keys ───────► lean, crouch, jump as before ───────
 ### Phone tilt
 
 - **FR-217**: Tilt MUST be one more source of the same pointer: right side down is ahead, left side down is behind, top edge away is low. It MUST work the same whichever way the picture is turned and however flat the phone is held.
-- **FR-218**: A quick jerk back, or a shove up, MUST be the flick that makes him jump.
-- **FR-219**: Standing MUST be the way the phone is held when the ride starts or goes on after a pause, a fall or a turn of the screen. Small movements of the hand MUST be ignored.
+- **FR-218**: A shake of the phone, or a quick jerk back, MUST make him jump, also from standing: he bends his knees first. One shake is one jump. The Jump button does the same while tilting.
+- **FR-219**: Standing MUST be the way the phone is held when the ride starts or goes on after a pause, a fall or a turn of the screen. A button MUST make the present pitch the neutral one, and it MUST stay so until it is pressed again, the screen turns or tilting is switched off. Small movements of the hand MUST be ignored.
 - **FR-220**: Tilting MUST be off until the player presses its button. If the sensors are missing, refused or need https, the page MUST say so. The screen MUST stay lit while tilting where the browser allows it.
 
 The browser's orientation event is used: it already joins the gyroscope and the accelerometer. The shove is read from the accelerometer, and gravity in the same event tells the sign, which differs between browsers.

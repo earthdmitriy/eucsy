@@ -140,6 +140,8 @@ With the pointer 5, 12, 30 cm or far behind neutral, City+ and Offroad at 10, 15
 
 **The zone jumped during the ride**, by up to 56 cm from one frame to the next. Four causes: awareness counted only while the pointer was ahead of neutral, so the front edge flipped each time the pointer crossed it; the motor was read at the speed of the wheel, which spins up in a jump; the limit behind was not smoothed; and the outline was drawn in steps of 2 degrees. Now one rule moves both limits, at most 2.5 rad/s in and 1 rad/s out.
 
+**Stuck on a steep descent.** He chose between braking and going by how near the pointer was to the lean that lets it run, 12 to 15 degrees. A pointer a little ahead therefore braked, and after a stop he hung on the pads. Now anything clearly ahead of standing means go. The rule also holds at a standstill, and he moves over to either side at the same speed: faster, and City+ fell back onto the pads. The wheel first rolls back under him, at up to 8 km/h for about a second.
+
 ## Camera
 
 The camera of the keys looks ahead and backs off with speed. At 20 km/h it moves the rider 39 cm back on the screen, more than a full lean. With the mouse held the anchor therefore stays at one place on the screen and the scale is fixed. Tried on 27 December: with the cursor left 25 px ahead for 12 s the lean stayed even.

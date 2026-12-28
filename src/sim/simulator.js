@@ -58,7 +58,7 @@ const POINTER = {
   // Down a steep slope, see #holds
   steep: 0.4, // sine of the slope
   pad: 0.22, // lean with the shins on the rear pads, rad
-  run: 0.1, // pointer less than this short of the running lean, rad: he lets it run
+  run: 0.05, // pointer this far ahead of standing, rad: he goes instead of braking
   settle: 1, // how fast he moves over, rad/s
   rise: 0.6, // and stands up for it, m/s
   // How the body follows
@@ -464,11 +464,11 @@ export class Simulator {
     // Braking the same way through his heels, or with his shins on the rear pads. legs: what his legs can press there, N·m.
     const heel = K.heels * Math.min(-R.legs[0].foot.back, -cfg.euc.pedalRear) * m * g * Math.sqrt(1 - climb * climb), B = Math.min(cfg.euc.pads ? K.legs : heel, K.back * motorLimits(cfg.motor, r).torqueAt(0));
     const down = Math.sin(Math.atan(Math.min(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
-    let rear = v > 0 ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
+    let rear = v > 0 || down < -K.steep ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
     // Down a steep slope the heels alone cannot hold him back even if he stands upright. So he either rests his shins
     // on the rear pads and brakes, or leans forward and lets it run. In between he would tip over backwards.
     const free = -down - heel * (1 / (m * g * h) + 1 / (all * r * g));
-    this.gap = cfg.euc.pads && v > 0.5 && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
+    this.gap = cfg.euc.pads && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
     rear = Math.min(rear, some);
     if (this.gap) rear = Math.max(rear, K.pad + 0.02);
     // What he sees ahead only takes back a lean forward, and never further than to standing.
@@ -530,7 +530,7 @@ export class Simulator {
     const { wheel: W, chassis: B, rider: R, cfg, stand, stood, input: { careful } } = this, K = POINTER, start = !this.grab;
     const pedalY = B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, under = this.groundAt();
     // x, y: the pointer that the body follows, as the wanted one but no faster than a man can move.
-    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false };
+    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false, goes: false };
     this.cruise = Math.abs(this.speed) < 0.8 ? 0 : this.speed; this.cruiseI = 0; this.heedV = null; this.extendHeld = true; // let go, and he holds this speed
 
     // He pushes off as hard as the pointer was flicked up, not for as long as it stays up there: one flick, one jump.
@@ -568,10 +568,11 @@ export class Simulator {
     const calm = Math.max(0, lean(stand.x - ANKLE_X)), some = careful ? this.#carefulLimit() : Infinity;
     if (R.com) this.#holds(dt, start, calm, Math.min(this.judgement.look().cap, some), some);
     let want = clamp(to, -this.rear, Math.max(this.front, -this.rear));
-    if (this.gap && want > this.gap.from && want < this.gap.to) want = want < this.gap.to - K.run ? this.gap.from : this.gap.to;
+    if (this.gap) q.goes = to > calm + (q.goes ? K.run / 3 : K.run); // ahead of standing: go. Standing or behind: brake
+    if (this.gap && want > this.gap.from && want < this.gap.to) want = q.goes ? this.gap.to : this.gap.from;
     q.brakes = !!this.gap && want <= this.gap.from;
     // On steep ground he moves over to the pads without haste: falling onto them would overload the motor.
-    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * 2 * dt); else q.tilt = null;
+    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * dt); else q.tilt = null;
     if (Math.abs(to - want) > 1e-4) { let lo = -0.9, hi = 1.2; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (lean(m) > want) hi = m; else lo = m; } x = lo; }
 
     q.rush = Math.max(clamp((Math.abs(q.vy) - K.from) / K.full, 0, 1), q.rush * (1 - dt / K.fade));

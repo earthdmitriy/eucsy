@@ -22,8 +22,8 @@ A 2D physics-based electric unicycle simulator that runs in the browser.
 | Mouse wheel | Zoom |
 
 **On a phone**, use the buttons, or press **Ride by tilting**: right side down to go, left side down to brake, top edge away from you to
-crouch, a quick jerk back or a shove up to jump. It counts from the way you hold the phone when the ride starts; pause and go on to set it
-again. Phones give their motion sensors only to pages opened over https, so use the link above, not the local server.
+crouch, a shake or a quick jerk back to jump. Hold the phone flat or upright as you like and press **Set neutral**: that pitch is standing
+from then on. Phones give their motion sensors only to pages opened over https, so use the link above, not the local server.
 
 The rider swings his arms on his own when balance is at risk. He also brakes for obstacles, or hops them, depending on his
 experience and awareness (Setup, Rider). While → is held he stands upright instead. Shift overrides him.

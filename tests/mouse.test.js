@@ -92,3 +92,13 @@ test('FR-221: the zone moves smoothly, wherever the pointer is and whatever the 
     assert.ok(s.t > 5);
   }
 });
+
+test('FR-223: stopped on a steep descent, he gets going again once the pointer is ahead', () => {
+  for (const w of ['cityPlus', 'offroad', 'road']) for (const deg of [-25, -30]) for (const x of [0.1, 0.3]) {
+    const s = make(w, slope(deg)); upTo(s, 2.5);
+    while (s.wheel.x < 17) s.step();
+    for (const t0 = s.t; s.speed > 0 && s.t < t0 + 15; s.step()) point(s, -0.5);
+    for (const t0 = s.t; s.t < t0 + 7 && s.speed < 3 && !s.fallen; s.step()) point(s, x);
+    assert.ok(!s.fallen && s.speed >= 3, `${w}, ${deg}°, pointer ${x} m ahead: ${(s.speed * 3.6).toFixed(0)} km/h`);
+  }
+});

@@ -42,7 +42,8 @@ export function bindControls({ scene, onRide, onAction, onTilt }) {
   }
   for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { b.blur(); onAction(b.dataset.act); });
 
-  let asking = false;
+  let asking = false, jumping = false;
+  document.querySelector('#neutral').addEventListener('click', () => { tilt.setNeutral(); onTilt('set'); });
   document.querySelector('#tilt').addEventListener('click', async () => {
     if (asking) return;
     if (tilt.on) { tilt.stop(); return; }
@@ -52,23 +53,24 @@ export function bindControls({ scene, onRide, onAction, onTilt }) {
 
   const on = (k) => (held.has(k) ? 1 : 0);
   /** With the tilt on, the buttons move the same pointer. */
-  const tilted = (stand) => {
-    const p = tilt.read(), push = on('fwd') - on('back');
+  const tilted = ({ stand, rider }) => {
+    if (held.has('extend') && !jumping) tilt.jump();
+    jumping = held.has('extend');
+    const p = tilt.read(rider.crouch), push = on('fwd') - on('back');
     if (push) p.x = push * 0.35;
-    if (on('crouch')) p.y = -0.34;
-    if (on('extend')) p.y = 0.4;
+    if (on('crouch') && !tilt.hop.phase) p.y = -0.34;
     return { x: stand.x + p.x, y: stand.y + p.y };
   };
   return {
     mouse, tilt,
-    /** Writes the current intent into the simulator's input object. place(x, y): a point of the screen in metres from the anchor; stand: the chest of the standing rider. */
-    read(input, place, stand) {
+    /** Writes the current intent into the simulator's input object. place(x, y): a point of the screen in metres from the anchor; sim: the ride. */
+    read(input, place, sim) {
       input.lean = on('fwd') - on('back');
       input.careful = held.has('careful');
       input.hard = held.has('hard') && !input.careful; // careful wins: the wheel stays inside its limit
       input.crouch = on('crouch');
       input.extend = held.has('extend');
-      input.chest = mouse.active ? place(mouse.x, mouse.y) : tilt.on ? tilted(stand) : null; // it replaces the lean, crouch and jump keys
+      input.chest = mouse.active ? place(mouse.x, mouse.y) : tilt.on ? tilted(sim) : null; // it replaces the lean, crouch and jump keys
       if (input.chest) { input.lean = input.crouch = 0; input.extend = false; } // Shift and Ctrl still count
     },
   };

@@ -181,7 +181,7 @@ const actions = {
 /** The tilt button, and for a few seconds why it does not work. */
 function showTilt(why) {
   const b = $('#tilt'), note = $('#tilt-note'), on = controls.tilt.on;
-  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); $('#neutral').hidden = !on;
   const key = why ?? (on ? 'on' : null);
   note.hidden = !key; if (!key) return;
   note.textContent = t(`tilt.${key}`);
@@ -290,7 +290,7 @@ function hud() {
 
 /** Advance the fixed-step simulation by some wall-clock time. */
 function advance(seconds) {
-  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim.stand);
+  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim);
   if (run?.over) Object.assign(sim.input, { chest: null, lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
   owed = Math.min(owed + seconds, 0.05); // a slow computer slows the ride instead of jumping
   while (owed >= sim.cfg.dt) {

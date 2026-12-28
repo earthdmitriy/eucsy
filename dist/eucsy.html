@@ -66,9 +66,10 @@ details[open] > summary { margin-bottom: 10px; }
 
 #touch { display: none; position: fixed; left: 12px; right: 12px; bottom: 14px; justify-content: space-between; }
 #touch > div { display: flex; gap: 8px; } #touch button { padding: 16px 13px; user-select: none; touch-action: none; }
-#tilt { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); white-space: nowrap; }
-#tilt-note { position: fixed; right: 24px; top: 72px; max-width: min(340px, 90vw); margin: 0; padding: 8px 12px; background: var(--panel); border-radius: 4px; font-size: 14px; line-height: 1.35; }
-@media (orientation: portrait) { #tilt { bottom: calc(100% + 8px); } #tilt-note { top: 90px; right: 12px; } }
+#tiltbar { position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; gap: 8px; white-space: nowrap; }
+@media (hover: none) { #neutral:hover { background: var(--panel); color: var(--ink); } } /* a tap leaves it hovered */
+#tilt-note { position: fixed; right: 24px; top: 72px; max-width: min(340px, 48vw); margin: 0; padding: 8px 12px; background: var(--panel); border-radius: 4px; font-size: 14px; line-height: 1.35; }
+@media (orientation: portrait) { #tiltbar { right: auto; left: 50%; transform: translateX(-50%); } #tilt-note { max-width: 90vw; top: 90px; right: 12px; } }
 @media (pointer: coarse) { #touch { display: flex; } #traces, kbd, #keys { display: none; } }
 @media (max-width: 760px) {
   #gauges { left: 14px; top: 58px; width: 160px; } #speed b { font-size: 52px; }
@@ -264,7 +265,7 @@ details[open] > summary { margin-bottom: 10px; }
 <div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden><span data-i18n="fall.continue">Continue</span> <kbd>C</kbd></button><button data-act="restart"><span data-i18n="fall.again">Try again</span> <kbd>R</kbd></button><button data-act="newseed"><span data-i18n="fall.newseed">New terrain</span> <kbd>N</kbd></button><button data-act="missions" data-i18n="fall.missions">All missions</button></div>
 
 <div id="touch">
-  <p id="tilt-note" role="status" hidden></p><button type="button" id="tilt" aria-pressed="false" data-i18n="touch.tilt">Tilt</button>
+  <p id="tilt-note" role="status" hidden></p><span id="tiltbar"><button type="button" id="tilt" aria-pressed="false" data-i18n="touch.tilt">Tilt</button><button type="button" id="neutral" data-i18n="touch.neutral" hidden>Set neutral</button></span>
   <div><button data-hold="back" data-i18n="touch.back">Lean back</button><button data-hold="fwd" data-i18n="touch.lean">Forward</button></div>
   <div><button data-hold="careful" data-i18n="touch.careful">Careful</button><button data-hold="crouch" data-i18n="touch.crouch">Crouch</button><button data-hold="extend" data-i18n="touch.jump">Jump</button></div>
 </div>
@@ -3765,7 +3766,7 @@ const POINTER = {
   // Down a steep slope, see #holds
   steep: 0.4, // sine of the slope
   pad: 0.22, // lean with the shins on the rear pads, rad
-  run: 0.1, // pointer less than this short of the running lean, rad: he lets it run
+  run: 0.05, // pointer this far ahead of standing, rad: he goes instead of braking
   settle: 1, // how fast he moves over, rad/s
   rise: 0.6, // and stands up for it, m/s
   // How the body follows
@@ -4171,11 +4172,11 @@ class Simulator {
     // Braking the same way through his heels, or with his shins on the rear pads. legs: what his legs can press there, N·m.
     const heel = K.heels * Math.min(-R.legs[0].foot.back, -cfg.euc.pedalRear) * m * g * Math.sqrt(1 - climb * climb), B = Math.min(cfg.euc.pads ? K.legs : heel, K.back * motorLimits(cfg.motor, r).torqueAt(0));
     const down = Math.sin(Math.atan(Math.min(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
-    let rear = v > 0 ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
+    let rear = v > 0 || down < -K.steep ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
     // Down a steep slope the heels alone cannot hold him back even if he stands upright. So he either rests his shins
     // on the rear pads and brakes, or leans forward and lets it run. In between he would tip over backwards.
     const free = -down - heel * (1 / (m * g * h) + 1 / (all * r * g));
-    this.gap = cfg.euc.pads && v > 0.5 && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
+    this.gap = cfg.euc.pads && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
     rear = Math.min(rear, some);
     if (this.gap) rear = Math.max(rear, K.pad + 0.02);
     // What he sees ahead only takes back a lean forward, and never further than to standing.
@@ -4237,7 +4238,7 @@ class Simulator {
     const { wheel: W, chassis: B, rider: R, cfg, stand, stood, input: { careful } } = this, K = POINTER, start = !this.grab;
     const pedalY = B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, under = this.groundAt();
     // x, y: the pointer that the body follows, as the wanted one but no faster than a man can move.
-    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false };
+    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false, goes: false };
     this.cruise = Math.abs(this.speed) < 0.8 ? 0 : this.speed; this.cruiseI = 0; this.heedV = null; this.extendHeld = true; // let go, and he holds this speed
 
     // He pushes off as hard as the pointer was flicked up, not for as long as it stays up there: one flick, one jump.
@@ -4275,10 +4276,11 @@ class Simulator {
     const calm = Math.max(0, lean(stand.x - ANKLE_X)), some = careful ? this.#carefulLimit() : Infinity;
     if (R.com) this.#holds(dt, start, calm, Math.min(this.judgement.look().cap, some), some);
     let want = clamp(to, -this.rear, Math.max(this.front, -this.rear));
-    if (this.gap && want > this.gap.from && want < this.gap.to) want = want < this.gap.to - K.run ? this.gap.from : this.gap.to;
+    if (this.gap) q.goes = to > calm + (q.goes ? K.run / 3 : K.run); // ahead of standing: go. Standing or behind: brake
+    if (this.gap && want > this.gap.from && want < this.gap.to) want = q.goes ? this.gap.to : this.gap.from;
     q.brakes = !!this.gap && want <= this.gap.from;
     // On steep ground he moves over to the pads without haste: falling onto them would overload the motor.
-    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * 2 * dt); else q.tilt = null;
+    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * dt); else q.tilt = null;
     if (Math.abs(to - want) > 1e-4) { let lo = -0.9, hi = 1.2; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (lean(m) > want) hi = m; else lo = m; } x = lo; }
 
     q.rush = Math.max(clamp((Math.abs(q.vy) - K.from) / K.full, 0, 1), q.rush * (1 - dt / K.fade));
@@ -4581,15 +4583,16 @@ M["src/ui/tilt.js"] = (() => {
  * The phone as the control: how it is tilted says where the rider's chest should go. The browser works the tilt out of
  * the gyroscope and the accelerometer together; a shove upwards is read from the accelerometer alone.
  *
- * Right side down: ahead. Left side down: back. Top edge away: he bends his knees. A quick jerk back, or a shove up: jump.
- * All of it counts from the way the phone was held when the ride began.
+ * Right side down: ahead. Left side down: back. Top edge away: he bends his knees. A shake or a quick jerk back: jump.
+ * Sideways counts from the way the phone was held when the ride began. So does the pitch, until the player sets it himself.
  */
 const RAD = Math.PI / 180;
 const TILT = {
-  still: 1.5 * RAD, lean: 1.1, far: 0.6,   // sideways: ignored up to, m per rad, at most m
-  calm: 5 * RAD, bend: 1.2, low: 0.36,     // knees: the same; high: how far above his chest a jerk back can point
-  high: 0.4, shove: 8, hold: 0.25,         // shove: m/s2 upwards that makes a jump, hold: for how long, s
-  jerk: 100 * RAD, over: 3 * RAD, span: 60, // jerk back: rad/s, measured over span ms, and going past standing by this much
+  still: 1.5 * RAD, lean: 2.2, far: 0.6,   // sideways: ignored up to, m per rad, at most m
+  calm: 3 * RAD, bend: 2.4, low: 0.36,     // knees: the same; high: how far above his chest a jerk back can point
+  high: 0.4, up: 3, any: 6,                // shake: m/s2 upwards, or in any direction, that makes a jump
+  dip: 0.6,  hold: 0.25, rest: 0.9,        // jump: bends his knees for at most, points up for, and no other jump within, s
+  jerk: 80 * RAD, over: 4 * RAD, span: 60, // jerk back: rad/s, measured over span ms, and going past standing by this much
   wait: 1500,                              // no news from the sensors for this long, ms: there are none
 };
 
@@ -4618,19 +4621,41 @@ function jerked(trail) {
   return !!a && b.t - a.t >= TILT.span / 2 && b.pitch > TILT.over && (b.pitch - a.pitch) / (b.t - a.t) * 1000 > TILT.jerk;
 }
 
-/** How hard the phone is shoved upwards, m/s2. Browsers disagree on the sign of the acceleration; gravity tells which one this is. */
-function shoveUp({ acceleration: a, accelerationIncludingGravity: g }, orientation) {
-  if (a?.x == null || g?.x == null || !orientation) return 0;
-  const u = upOnScreen(orientation), dot = (p) => p.x * u.x + p.y * u.y + p.z * u.z;
-  return dot(a) * Math.sign(dot({ x: g.x - a.x, y: g.y - a.y, z: g.z - a.z }));
+/**
+ * How the phone is shaken, m/s2: up is the part against gravity, any the whole of it. Browsers disagree on the sign of the
+ * acceleration; gravity tells which one this is. rest: the slowly followed gravity, for phones that do not take it out themselves.
+ */
+function shake({ acceleration: a, accelerationIncludingGravity: g }, rest) {
+  if (g?.x == null && a?.x == null) return { up: 0, any: 0 };
+  const still = a?.x != null && g?.x != null ? { x: g.x - a.x, y: g.y - a.y, z: g.z - a.z } : rest, free = a?.x != null ? a : still && { x: g.x - still.x, y: g.y - still.y, z: g.z - still.z };
+  if (!free) return { up: 0, any: 0 };
+  const size = still ? Math.hypot(still.x, still.y, still.z) : 0;
+  return { up: size > 1 ? (free.x * still.x + free.y * still.y + free.z * still.z) / size : 0, any: Math.hypot(free.x, free.y, free.z) };
+}
+
+/** A jump made for the player: he bends his knees, unless they are bent, and then the pointer flicks up. Times in s. */
+class Hop {
+  constructor() { this.phase = null; this.t = 0; this.last = -Infinity; }
+  start(t) { if (this.phase || t - this.last < TILT.rest) return; this.phase = 'dip'; this.t = this.last = t; }
+  /** Height of the pointer, m from standing, or null when there is no jump. bent: how far his knees are bent, 0..1. */
+  read(t, bent) {
+    if (this.phase === 'dip' && ((bent > 0.85 && t - this.t > 0.2) || t - this.t > TILT.dip)) { this.phase = 'up'; this.t = t; }
+    if (this.phase === 'up' && t - this.t > TILT.hold) { this.phase = null; this.last = t; }
+    return this.phase === 'dip' ? -TILT.low : this.phase ? TILT.high : null;
+  }
 }
 
 /** Listens to the sensors while it is on. */
 class Tilt {
   constructor(onChange = () => {}) {
-    this.on = false; this.from = null; this.last = null; this.jumpUntil = 0; this.trail = []; this.turned = null; this.onChange = onChange;
+    this.on = false; this.from = null; this.pitch = null; this.last = null; this.rest = null; this.hop = new Hop(); this.trail = []; // pitch: the neutral one, if the player set it
+    this.turned = null; this.onChange = onChange;
     this.look = (e) => { if (e.beta != null && e.gamma != null) this.last = { beta: e.beta, gamma: e.gamma }; };
-    this.feel = (e) => { if (shoveUp(e, this.last) > TILT.shove) this.jumpUntil = performance.now() + TILT.hold * 1000; };
+    this.feel = (e) => {
+      const q = shake(e, this.rest), g = e.accelerationIncludingGravity, k = 0.08;
+      if (g?.x != null) this.rest = this.rest ? { x: this.rest.x + (g.x - this.rest.x) * k, y: this.rest.y + (g.y - this.rest.y) * k, z: this.rest.z + (g.z - this.rest.z) * k } : { x: g.x, y: g.y, z: g.z };
+      if (q.up > TILT.up || q.any > TILT.any) this.jump();
+    };
     this.wake = () => { if (this.on && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (this.on) this.lock = l; else l.release(); }, () => {}); };
   }
 
@@ -4654,27 +4679,34 @@ class Tilt {
   }
 
   stop() {
-    this.on = false; this.last = null;
+    this.on = false; this.last = this.rest = this.pitch = null;
     removeEventListener('deviceorientation', this.look); removeEventListener('devicemotion', this.feel); document.removeEventListener('visibilitychange', this.wake);
     this.lock?.release(); this.lock = null; this.onChange();
   }
 
   /** The way he holds it now is standing. */
-  center() { this.from = null; this.jumpUntil = 0; this.trail = []; }
+  center() { this.from = null; this.hop = new Hop(); this.trail = []; }
 
-  /** Where the chest should go, m from standing. */
-  read() {
+  /** The pitch of the phone now is standing from here on, until the picture turns or it is set again. */
+  setNeutral() { if (!this.on) return; this.pitch = angles(upOnScreen(this.last, this.turned ?? 0)).pitch; if (this.from) this.from.pitch = this.pitch; this.trail = []; }
+
+  jump() { this.hop.start(performance.now() / 1000); }
+
+  /** Where the chest should go, m from standing. bent: how far the rider's knees are bent, 0..1. */
+  read(bent) {
     const angle = globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0;
-    if (angle !== this.turned) { this.turned = angle; this.center(); } // the picture turned: start again from here
-    const now = angles(upOnScreen(this.last, angle)), p = chestFor(now, this.from ??= now), t = performance.now();
+    if (angle !== this.turned) { if (this.turned !== null) this.pitch = null; this.turned = angle; this.center(); } // the picture turned: start again from here
+    const now = angles(upOnScreen(this.last, angle)), t = performance.now();
+    this.from ??= { side: now.side, pitch: this.pitch ?? now.pitch };
+    const p = chestFor(now, this.from);
     this.trail = this.trail.filter((q) => t - q.t < TILT.span * 2); this.trail.push({ t, pitch: turn(now.pitch - this.from.pitch) });
-    if (jerked(this.trail)) this.jumpUntil = t + TILT.hold * 1000;
-    if (t < this.jumpUntil) p.y = TILT.high;
+    if (jerked(this.trail)) this.jump();
+    p.y = this.hop.read(t / 1000, bent) ?? p.y;
     return p;
   }
 }
 
-return { TILT, upOnScreen, angles, chestFor, jerked, shoveUp, Tilt };
+return { TILT, upOnScreen, angles, chestFor, jerked, shake, Hop, Tilt };
 })();
 M["src/ui/controls.js"] = (() => {
 const { Pointer } = M["src/ui/analog.js"];
@@ -4721,7 +4753,8 @@ function bindControls({ scene, onRide, onAction, onTilt }) {
   }
   for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { b.blur(); onAction(b.dataset.act); });
 
-  let asking = false;
+  let asking = false, jumping = false;
+  document.querySelector('#neutral').addEventListener('click', () => { tilt.setNeutral(); onTilt('set'); });
   document.querySelector('#tilt').addEventListener('click', async () => {
     if (asking) return;
     if (tilt.on) { tilt.stop(); return; }
@@ -4731,23 +4764,24 @@ function bindControls({ scene, onRide, onAction, onTilt }) {
 
   const on = (k) => (held.has(k) ? 1 : 0);
   /** With the tilt on, the buttons move the same pointer. */
-  const tilted = (stand) => {
-    const p = tilt.read(), push = on('fwd') - on('back');
+  const tilted = ({ stand, rider }) => {
+    if (held.has('extend') && !jumping) tilt.jump();
+    jumping = held.has('extend');
+    const p = tilt.read(rider.crouch), push = on('fwd') - on('back');
     if (push) p.x = push * 0.35;
-    if (on('crouch')) p.y = -0.34;
-    if (on('extend')) p.y = 0.4;
+    if (on('crouch') && !tilt.hop.phase) p.y = -0.34;
     return { x: stand.x + p.x, y: stand.y + p.y };
   };
   return {
     mouse, tilt,
-    /** Writes the current intent into the simulator's input object. place(x, y): a point of the screen in metres from the anchor; stand: the chest of the standing rider. */
-    read(input, place, stand) {
+    /** Writes the current intent into the simulator's input object. place(x, y): a point of the screen in metres from the anchor; sim: the ride. */
+    read(input, place, sim) {
       input.lean = on('fwd') - on('back');
       input.careful = held.has('careful');
       input.hard = held.has('hard') && !input.careful; // careful wins: the wheel stays inside its limit
       input.crouch = on('crouch');
       input.extend = held.has('extend');
-      input.chest = mouse.active ? place(mouse.x, mouse.y) : tilt.on ? tilted(stand) : null; // it replaces the lean, crouch and jump keys
+      input.chest = mouse.active ? place(mouse.x, mouse.y) : tilt.on ? tilted(sim) : null; // it replaces the lean, crouch and jump keys
       if (input.chest) { input.lean = input.crouch = 0; input.extend = false; } // Shift and Ctrl still count
     },
   };
@@ -4796,9 +4830,10 @@ const en = {
     jump: 'Straighten the legs: jumps from a crouch, hold to ride on straight legs',
   },
   fall: { continue: 'Continue', again: 'Try again', newseed: 'New terrain', missions: 'All missions' },
-  touch: { back: 'Lean back', lean: 'Forward', careful: 'Careful', crouch: 'Crouch', jump: 'Jump', tilt: 'Ride by tilting' },
+  touch: { back: 'Lean back', lean: 'Forward', careful: 'Careful', crouch: 'Crouch', jump: 'Jump', tilt: 'Ride by tilting', neutral: 'Set neutral' },
   tilt: {
-    on: 'Tilt right: go. Left: brake. Top edge away: crouch. A quick jerk back: jump. The way you hold the phone now is standing.',
+    on: 'Tilt right: go. Left: brake. Top edge away: crouch. Shake the phone: jump. Press Set neutral to make the way you hold it now the standing position.',
+    set: 'Done: the way you hold the phone now is standing.',
     secure: 'The phone gives its sensors only to pages opened over https.',
     denied: 'The browser did not allow the motion sensors. Allow them for this page and try again.',
     none: 'This device sends no motion data.',
@@ -4824,7 +4859,7 @@ const en = {
     zoom: 'The mouse wheel zooms the scene. Forces draws arrows for the pushes on the wheel and the rider.',
     fall: 'After a fall the panel says what happened. Continue (C) if he kept his feet, Try again (R), New terrain (N) in a free ride.',
     touch: 'On a phone, the buttons at the bottom make the rider lean back, lean forward, ride carefully, crouch and jump.',
-    tilt: 'Or press Ride by tilting and use the phone itself. Right side down to go, left side down to brake, top edge away from you to bend the knees, a quick jerk back or a shove up to jump. It counts from the way you hold the phone when the ride starts, so pause and go on to set it again. The buttons still work.',
+    tilt: 'Or press Ride by tilting and use the phone itself. Right side down to go, left side down to brake, top edge away from you to bend the knees, a shake or a quick jerk back to jump. Hold the phone flat or upright as you like and press Set neutral: that pitch is standing from then on. The buttons still work.',
     menuLead: 'Menu opens the mission list and the free-ride settings.',
     missions: 'Missions follow a commuter from the first metres to harder roads and better wheels. A locked mission opens when the one before it is done. On the card before a ride you can take any wheel he has already bought. A later road may not go on an earlier wheel: that is how each kind of wheel shows what it is for.',
     levels: 'Easy, Normal and Hard change how far ahead the rider looks by himself. Faster riding is up to you.',
@@ -5356,9 +5391,10 @@ const ru = {
     jump: 'Выпрямить ноги: прыжок из приседа; держать, чтобы ехать на прямых ногах',
   },
   fall: { continue: 'Продолжить', again: 'Ещё раз', newseed: 'Новая местность', missions: 'Все миссии' },
-  touch: { back: 'Тормоз', lean: 'Вперёд', careful: 'Осторожно', crouch: 'Присед', jump: 'Прыжок', tilt: 'Управлять наклоном' },
+  touch: { back: 'Тормоз', lean: 'Вперёд', careful: 'Осторожно', crouch: 'Присед', jump: 'Прыжок', tilt: 'Управлять наклоном', neutral: 'Задать нейтраль' },
   tilt: {
-    on: 'Наклон вправо: ехать. Влево: тормозить. Верхний край от себя: присесть. Рывок назад: прыжок. То, как вы держите телефон сейчас, считается стойкой.',
+    on: 'Наклон вправо: ехать. Влево: тормозить. Верхний край от себя: присесть. Встряхнуть: прыжок. Нажмите «Задать нейтраль», чтобы текущее положение телефона стало стойкой.',
+    set: 'Готово: текущее положение телефона теперь считается стойкой.',
     secure: 'Телефон даёт доступ к датчикам только страницам, открытым по https.',
     denied: 'Браузер не разрешил датчики движения. Разрешите их для этой страницы и попробуйте снова.',
     none: 'Это устройство не передаёт данные о движении.',
@@ -5384,7 +5420,7 @@ const ru = {
     zoom: 'Колесо мыши приближает сцену. Кнопка «Силы» рисует стрелки сил, действующих на колесо и райдера.',
     fall: 'После падения панель говорит, что случилось. Продолжить (C), если устоял на ногах, Ещё раз (R), Новая местность (N) в свободной езде.',
     touch: 'На телефоне кнопки внизу заставляют райдера наклониться назад и вперёд, ехать осторожно, присесть и прыгнуть.',
-    tilt: 'Или нажмите «Управлять наклоном» и рулите самим телефоном. Правый край вниз: ехать, левый край вниз: тормозить, верхний край от себя: согнуть колени, быстрый рывок назад или толчок вверх: прыжок. Отсчёт идёт от того, как вы держите телефон в начале поездки: чтобы задать его заново, поставьте паузу и продолжите. Кнопки тоже работают.',
+    tilt: 'Или нажмите «Управлять наклоном» и рулите самим телефоном. Правый край вниз: ехать, левый край вниз: тормозить, верхний край от себя: согнуть колени, встряхнуть или быстро дёрнуть назад: прыжок. Держите телефон плашмя или вертикально, как удобно, и нажмите «Задать нейтраль»: этот угол станет стойкой. Кнопки тоже работают.',
     menuLead: 'Меню открывает список миссий и настройки свободной езды.',
     missions: 'Миссии ведут курьера от первых метров к более трудным дорогам и лучшим колёсам. Закрытая миссия открывается, когда пройдена предыдущая. На карточке перед поездкой можно взять любое уже купленное колесо. Поздняя дорога на раннем колесе может не пройтись: так видно, зачем нужен каждый тип.',
     levels: 'Легко, Обычный и Сложно меняют, как далеко райдер смотрит сам. Если ехать быстрее, справляться придётся вам.',
@@ -7154,7 +7190,7 @@ const actions = {
 /** The tilt button, and for a few seconds why it does not work. */
 function showTilt(why) {
   const b = $('#tilt'), note = $('#tilt-note'), on = controls.tilt.on;
-  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); $('#neutral').hidden = !on;
   const key = why ?? (on ? 'on' : null);
   note.hidden = !key; if (!key) return;
   note.textContent = t(`tilt.${key}`);
@@ -7263,7 +7299,7 @@ function hud() {
 
 /** Advance the fixed-step simulation by some wall-clock time. */
 function advance(seconds) {
-  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim.stand);
+  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim);
   if (run?.over) Object.assign(sim.input, { chest: null, lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
   owed = Math.min(owed + seconds, 0.05); // a slow computer slows the ride instead of jumping
   while (owed >= sim.cfg.dt) {

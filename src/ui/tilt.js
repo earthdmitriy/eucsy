@@ -2,15 +2,16 @@
  * The phone as the control: how it is tilted says where the rider's chest should go. The browser works the tilt out of
  * the gyroscope and the accelerometer together; a shove upwards is read from the accelerometer alone.
  *
- * Right side down: ahead. Left side down: back. Top edge away: he bends his knees. A quick jerk back, or a shove up: jump.
- * All of it counts from the way the phone was held when the ride began.
+ * Right side down: ahead. Left side down: back. Top edge away: he bends his knees. A shake or a quick jerk back: jump.
+ * Sideways counts from the way the phone was held when the ride began. So does the pitch, until the player sets it himself.
  */
 const RAD = Math.PI / 180;
 export const TILT = {
-  still: 1.5 * RAD, lean: 1.1, far: 0.6,   // sideways: ignored up to, m per rad, at most m
-  calm: 5 * RAD, bend: 1.2, low: 0.36,     // knees: the same; high: how far above his chest a jerk back can point
-  high: 0.4, shove: 8, hold: 0.25,         // shove: m/s2 upwards that makes a jump, hold: for how long, s
-  jerk: 100 * RAD, over: 3 * RAD, span: 60, // jerk back: rad/s, measured over span ms, and going past standing by this much
+  still: 1.5 * RAD, lean: 2.2, far: 0.6,   // sideways: ignored up to, m per rad, at most m
+  calm: 3 * RAD, bend: 2.4, low: 0.36,     // knees: the same; high: how far above his chest a jerk back can point
+  high: 0.4, up: 3, any: 6,                // shake: m/s2 upwards, or in any direction, that makes a jump
+  dip: 0.6,  hold: 0.25, rest: 0.9,        // jump: bends his knees for at most, points up for, and no other jump within, s
+  jerk: 80 * RAD, over: 4 * RAD, span: 60, // jerk back: rad/s, measured over span ms, and going past standing by this much
   wait: 1500,                              // no news from the sensors for this long, ms: there are none
 };
 
@@ -39,19 +40,41 @@ export function jerked(trail) {
   return !!a && b.t - a.t >= TILT.span / 2 && b.pitch > TILT.over && (b.pitch - a.pitch) / (b.t - a.t) * 1000 > TILT.jerk;
 }
 
-/** How hard the phone is shoved upwards, m/s2. Browsers disagree on the sign of the acceleration; gravity tells which one this is. */
-export function shoveUp({ acceleration: a, accelerationIncludingGravity: g }, orientation) {
-  if (a?.x == null || g?.x == null || !orientation) return 0;
-  const u = upOnScreen(orientation), dot = (p) => p.x * u.x + p.y * u.y + p.z * u.z;
-  return dot(a) * Math.sign(dot({ x: g.x - a.x, y: g.y - a.y, z: g.z - a.z }));
+/**
+ * How the phone is shaken, m/s2: up is the part against gravity, any the whole of it. Browsers disagree on the sign of the
+ * acceleration; gravity tells which one this is. rest: the slowly followed gravity, for phones that do not take it out themselves.
+ */
+export function shake({ acceleration: a, accelerationIncludingGravity: g }, rest) {
+  if (g?.x == null && a?.x == null) return { up: 0, any: 0 };
+  const still = a?.x != null && g?.x != null ? { x: g.x - a.x, y: g.y - a.y, z: g.z - a.z } : rest, free = a?.x != null ? a : still && { x: g.x - still.x, y: g.y - still.y, z: g.z - still.z };
+  if (!free) return { up: 0, any: 0 };
+  const size = still ? Math.hypot(still.x, still.y, still.z) : 0;
+  return { up: size > 1 ? (free.x * still.x + free.y * still.y + free.z * still.z) / size : 0, any: Math.hypot(free.x, free.y, free.z) };
+}
+
+/** A jump made for the player: he bends his knees, unless they are bent, and then the pointer flicks up. Times in s. */
+export class Hop {
+  constructor() { this.phase = null; this.t = 0; this.last = -Infinity; }
+  start(t) { if (this.phase || t - this.last < TILT.rest) return; this.phase = 'dip'; this.t = this.last = t; }
+  /** Height of the pointer, m from standing, or null when there is no jump. bent: how far his knees are bent, 0..1. */
+  read(t, bent) {
+    if (this.phase === 'dip' && ((bent > 0.85 && t - this.t > 0.2) || t - this.t > TILT.dip)) { this.phase = 'up'; this.t = t; }
+    if (this.phase === 'up' && t - this.t > TILT.hold) { this.phase = null; this.last = t; }
+    return this.phase === 'dip' ? -TILT.low : this.phase ? TILT.high : null;
+  }
 }
 
 /** Listens to the sensors while it is on. */
 export class Tilt {
   constructor(onChange = () => {}) {
-    this.on = false; this.from = null; this.last = null; this.jumpUntil = 0; this.trail = []; this.turned = null; this.onChange = onChange;
+    this.on = false; this.from = null; this.pitch = null; this.last = null; this.rest = null; this.hop = new Hop(); this.trail = []; // pitch: the neutral one, if the player set it
+    this.turned = null; this.onChange = onChange;
     this.look = (e) => { if (e.beta != null && e.gamma != null) this.last = { beta: e.beta, gamma: e.gamma }; };
-    this.feel = (e) => { if (shoveUp(e, this.last) > TILT.shove) this.jumpUntil = performance.now() + TILT.hold * 1000; };
+    this.feel = (e) => {
+      const q = shake(e, this.rest), g = e.accelerationIncludingGravity, k = 0.08;
+      if (g?.x != null) this.rest = this.rest ? { x: this.rest.x + (g.x - this.rest.x) * k, y: this.rest.y + (g.y - this.rest.y) * k, z: this.rest.z + (g.z - this.rest.z) * k } : { x: g.x, y: g.y, z: g.z };
+      if (q.up > TILT.up || q.any > TILT.any) this.jump();
+    };
     this.wake = () => { if (this.on && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (this.on) this.lock = l; else l.release(); }, () => {}); };
   }
 
@@ -75,22 +98,29 @@ export class Tilt {
   }
 
   stop() {
-    this.on = false; this.last = null;
+    this.on = false; this.last = this.rest = this.pitch = null;
     removeEventListener('deviceorientation', this.look); removeEventListener('devicemotion', this.feel); document.removeEventListener('visibilitychange', this.wake);
     this.lock?.release(); this.lock = null; this.onChange();
   }
 
   /** The way he holds it now is standing. */
-  center() { this.from = null; this.jumpUntil = 0; this.trail = []; }
+  center() { this.from = null; this.hop = new Hop(); this.trail = []; }
 
-  /** Where the chest should go, m from standing. */
-  read() {
+  /** The pitch of the phone now is standing from here on, until the picture turns or it is set again. */
+  setNeutral() { if (!this.on) return; this.pitch = angles(upOnScreen(this.last, this.turned ?? 0)).pitch; if (this.from) this.from.pitch = this.pitch; this.trail = []; }
+
+  jump() { this.hop.start(performance.now() / 1000); }
+
+  /** Where the chest should go, m from standing. bent: how far the rider's knees are bent, 0..1. */
+  read(bent) {
     const angle = globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0;
-    if (angle !== this.turned) { this.turned = angle; this.center(); } // the picture turned: start again from here
-    const now = angles(upOnScreen(this.last, angle)), p = chestFor(now, this.from ??= now), t = performance.now();
+    if (angle !== this.turned) { if (this.turned !== null) this.pitch = null; this.turned = angle; this.center(); } // the picture turned: start again from here
+    const now = angles(upOnScreen(this.last, angle)), t = performance.now();
+    this.from ??= { side: now.side, pitch: this.pitch ?? now.pitch };
+    const p = chestFor(now, this.from);
     this.trail = this.trail.filter((q) => t - q.t < TILT.span * 2); this.trail.push({ t, pitch: turn(now.pitch - this.from.pitch) });
-    if (jerked(this.trail)) this.jumpUntil = t + TILT.hold * 1000;
-    if (t < this.jumpUntil) p.y = TILT.high;
+    if (jerked(this.trail)) this.jump();
+    p.y = this.hop.read(t / 1000, bent) ?? p.y;
     return p;
   }
 }
