@@ -42,11 +42,14 @@ With `--dt=0.005` it ends with `, dt 0.005`.
 |---|---|
 | `euc.test.js` | Wheel, motor, presets, sensors, momentum |
 | `ride.test.js` | Lean, hold, jump, fall, careful riding |
+| `mouse.test.js` | Riding with the mouse: up and down, one flick one jump, steep slopes, letting go, awareness |
 | `terrain.test.js` | Seed, roughness, obstacles |
 | `environment.test.js` | Surfaces, weather, tyre, air |
 | `suspension.test.js` | Suspension types and bump shock |
 | `axle.test.js` | Lever axle and back-EMF |
 | `bail.test.js` | Save, jump-off, fall report |
+| `onfoot.test.js` | Coming to a stand on a slope after leaving the wheel |
+| `tilt.test.js` | Phone tilt to pointer: any way of holding it, dead zones, shove up |
 | `judgement.test.js` | Awareness and experience |
 | `settings.test.js` | Address round trip and clamps |
 | `i18n.test.js` | English and Russian packs |

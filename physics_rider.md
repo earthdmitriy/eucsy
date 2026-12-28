@@ -84,7 +84,7 @@ These run by themselves, with a small delay as in a person.
 | Thrown into the air | Stays with the wheel, prepares to land, fights for balance after landing |
 | Saving it clearly fails | Jumps off |
 
-**Awareness** (how far ahead he looks) and **experience** (what he knows to do) add braking, hopping, ducking and care on slippery ground. While → is held he stands upright instead of braking. Difficulty levels limit the awareness. He cannot see what lies under snow, grass or water.
+**Awareness** (how far ahead he looks) and **experience** (what he knows to do) add braking, hopping, ducking and care on slippery ground. While → is held he stands upright instead of braking. With the mouse held he only takes back a lean forward. Difficulty levels limit the awareness. He cannot see what lies under snow, grass or water.
 
 **Careful** (Ctrl) is the player's own caution: he leans slower and less, bends his knees a little more, stays inside the grip and the pull the wheel still has, and reacts sooner. The bent knees soak up bumps. That is what keeps a wheel from digging into dirt or mud and from overloading on a slope.
 

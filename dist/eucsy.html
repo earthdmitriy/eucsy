@@ -13,7 +13,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #d5e3e6; }
 [hidden] { display: none !important; }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#scene { touch-action: none; position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 button, input, select { font: inherit; color: inherit; }
 button { border: 1px solid var(--ink); background: var(--panel); border-radius: 4px; padding: 5px 10px; cursor: pointer; }
 button:hover, button.on { background: var(--ink); color: var(--panel); }
@@ -65,7 +65,10 @@ details[open] > summary { margin-bottom: 10px; }
 #fall ol { margin: 0 0 12px; padding-left: 20px; } #fall li { margin-bottom: 4px; } #fall .tip { font-size: inherit; font-weight: 400; }
 
 #touch { display: none; position: fixed; left: 12px; right: 12px; bottom: 14px; justify-content: space-between; }
-#touch div { display: flex; gap: 8px; } #touch button { padding: 16px 13px; user-select: none; touch-action: none; }
+#touch > div { display: flex; gap: 8px; } #touch button { padding: 16px 13px; user-select: none; touch-action: none; }
+#tilt { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); white-space: nowrap; }
+#tilt-note { position: fixed; right: 24px; top: 72px; max-width: min(340px, 90vw); margin: 0; padding: 8px 12px; background: var(--panel); border-radius: 4px; font-size: 14px; line-height: 1.35; }
+@media (orientation: portrait) { #tilt { bottom: calc(100% + 8px); } #tilt-note { top: 90px; right: 12px; } }
 @media (pointer: coarse) { #touch { display: flex; } #traces, kbd, #keys { display: none; } }
 @media (max-width: 760px) {
   #gauges { left: 14px; top: 58px; width: 160px; } #speed b { font-size: 52px; }
@@ -107,6 +110,25 @@ details[open] > summary { margin-bottom: 10px; }
 .plain #traces, .plain .data { display: none; }
 @media (max-width: 760px) { #gauges { left: 8px; top: 52px; width: 176px; padding: 6px 10px 8px; } #card, #start { padding: 18px; } #card .tale, #start .lead { font-size: 16px; } #start h2 { font-size: 24px; } }
 #fall .tale { border-top: 1px solid var(--ink); margin: 14px 0; padding-top: 12px; font-size: 16px; font-weight: 400; font-style: italic; line-height: 1.4; }
+
+/* An upright phone: ride data and gauges in one panel at the bottom, where the road is empty; messages in the sky. */
+@media (orientation: portrait) and (max-width: 760px) {
+  #gauges { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; padding: 8px 12px 10px; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; font-size: 13px; line-height: 1.3; }
+  #gauges > * { margin: 0; } #speed b { font-size: 46px; } #speed { gap: 5px; white-space: nowrap; }
+  #goal, #load, #gauges .data { grid-column: 1 / -1; }
+  #load { display: flex; align-items: center; gap: 10px; } #load i { flex: 1; margin: 0; }
+  #gauges .data { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 12px; } .plain #gauges .data { display: none; }
+  #gauges .data div { display: flex; flex-direction: column; justify-content: flex-end; gap: 0; } #gauges .data dd { text-align: left; } #gauges .data dt { font-size: 11px; line-height: 1.15; }
+  #rise, #notice, #save { position: fixed; left: 8px; } #rise { top: 100px; } #notice { top: 138px; } #save { top: 176px; }
+  /* The charts name and show six of the values, so only the others stay as numbers. */
+  #gauges #traces { display: block; position: static; grid-column: 1 / -1; width: 100%; height: 108px; } .plain #gauges #traces { display: none; }
+  #gauges .data .charted { display: none; }
+  #touch { gap: 5px; } #touch > div { display: contents; } #touch > div button { flex: 1 1 auto; padding: 16px 3px; font-size: clamp(11px, 3.4vw, 14px); }
+  #chrome { left: 8px; right: 8px; top: 10px; flex-wrap: wrap; } #bar, #corner { display: contents; } #chrome button { padding: 5px 8px; }
+  #setup { left: 8px; right: 8px; top: 90px; width: auto; max-height: calc(100% - 98px); } #fall { left: 8px; right: 8px; top: 90px; width: auto; max-width: none; }
+}
+@media (orientation: portrait) and (max-width: 760px) and (max-height: 600px) { #gauges .data { display: none; } #gauges #traces { height: 96px; } }
+@media (orientation: portrait) and (max-width: 760px) and (pointer: coarse) { #gauges { bottom: 142px; } }
 </style>
 </head>
 <body>
@@ -122,13 +144,13 @@ details[open] > summary { margin-bottom: 10px; }
   <dl class="data">
     <div><dt data-i18n="hud.air">Air drag</dt><dd id="g-air"></dd></div>
     <div><dt data-i18n="hud.drag">Ground drag</dt><dd id="g-drag"></dd></div>
-    <div><dt data-i18n="hud.lean">Rider lean</dt><dd id="g-lean"></dd></div>
-    <div><dt data-i18n="hud.pitch">Body tilt</dt><dd id="g-pitch"></dd></div>
+    <div class="charted"><dt data-i18n="hud.lean">Rider lean</dt><dd id="g-lean"></dd></div>
+    <div class="charted"><dt data-i18n="hud.pitch">Body tilt</dt><dd id="g-pitch"></dd></div>
     <div><dt data-i18n="hud.knee">Knee bend</dt><dd id="g-knee"></dd></div>
     <div><dt data-i18n="hud.wobble">Body sway</dt><dd id="g-wobble"></dd></div>
-    <div><dt data-i18n="hud.axle">Axle angle</dt><dd id="g-axle"></dd></div>
-    <div><dt data-i18n="hud.kick">Lever recoil</dt><dd id="g-kick"></dd></div>
-    <div><dt data-i18n="hud.torque">Torque</dt><dd id="g-torque"></dd></div>
+    <div class="charted"><dt data-i18n="hud.axle">Axle angle</dt><dd id="g-axle"></dd></div>
+    <div class="charted"><dt data-i18n="hud.kick">Lever recoil</dt><dd id="g-kick"></dd></div>
+    <div class="charted"><dt data-i18n="hud.torque">Torque</dt><dd id="g-torque"></dd></div>
   </dl>
   <div id="load"><span data-i18n="hud.load">Motor load</span><i><b></b></i></div>
   <p id="rise" role="status" hidden></p>
@@ -184,6 +206,7 @@ details[open] > summary { margin-bottom: 10px; }
     <p class="lead" data-i18n="start.lead">There is no throttle. The wheel balances itself. You go by leaning.</p>
     <ul>
       <li data-i18n="start.lean"></li>
+      <li data-i18n="start.mouse"></li>
       <li data-i18n="start.shift"></li>
       <li data-i18n="start.careful"></li>
       <li data-i18n="start.knees"></li>
@@ -210,6 +233,7 @@ details[open] > summary { margin-bottom: 10px; }
       <li data-i18n="start.zoom"></li>
       <li data-i18n="start.fall"></li>
       <li data-i18n="start.touch"></li>
+      <li data-i18n="start.tilt"></li>
     </ul>
   </div>
   <div id="start-menu" role="tabpanel" hidden>
@@ -240,13 +264,14 @@ details[open] > summary { margin-bottom: 10px; }
 <div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden><span data-i18n="fall.continue">Continue</span> <kbd>C</kbd></button><button data-act="restart"><span data-i18n="fall.again">Try again</span> <kbd>R</kbd></button><button data-act="newseed"><span data-i18n="fall.newseed">New terrain</span> <kbd>N</kbd></button><button data-act="missions" data-i18n="fall.missions">All missions</button></div>
 
 <div id="touch">
+  <p id="tilt-note" role="status" hidden></p><button type="button" id="tilt" aria-pressed="false" data-i18n="touch.tilt">Tilt</button>
   <div><button data-hold="back" data-i18n="touch.back">Lean back</button><button data-hold="fwd" data-i18n="touch.lean">Forward</button></div>
   <div><button data-hold="careful" data-i18n="touch.careful">Careful</button><button data-hold="crouch" data-i18n="touch.crouch">Crouch</button><button data-hold="extend" data-i18n="touch.jump">Jump</button></div>
 </div>
 <script>
 'use strict';
 const M = {};
-M["src\\sim\\config.js"] = (() => {
+M["src/sim/config.js"] = (() => {
 /** All tunable parameters, SI units. UI and tests start from defaults() and override. */
 
 /**
@@ -398,8 +423,8 @@ function configure(over = {}, base = defaults()) {
 
 return { SURFACES, GROUNDS, TREADS, SINK, sinkStep, sinkForce, COVERS, TYRE, wadeForce, SUSPENSIONS, PLACES, WEATHERS, TIMES, defaults, derive, configure };
 })();
-M["src\\sim\\presets.js"] = (() => {
-const { defaults } = M["src\\sim\\config.js"];
+M["src/sim/presets.js"] = (() => {
+const { defaults } = M["src/sim/config.js"];
 
 /** Reads or writes one setting by its path, such as 'euc.mass'. */
 const get = (cfg, path) => path.split('.').reduce((o, k) => o[k], cfg);
@@ -434,9 +459,9 @@ const currentPreset = (cfg) => Object.keys(PRESETS).find((k) => Object.entries(P
 
 return { get, set, PRESETS, applyPreset, currentPreset };
 })();
-M["src\\game\\missions.js"] = (() => {
-const { configure, defaults } = M["src\\sim\\config.js"];
-const { applyPreset } = M["src\\sim\\presets.js"];
+M["src/game/missions.js"] = (() => {
+const { configure, defaults } = M["src/sim/config.js"];
+const { applyPreset } = M["src/sim/presets.js"];
 
 /**
  * The story of a commuter and his wheels. Display text lives in the language packs.
@@ -1595,8 +1620,8 @@ class MissionRun {
 
 return { CHAPTERS, LEVELS, levelOf, MISSIONS, missionConfig, ownedWheels, MissionRun };
 })();
-M["src\\game\\progress.js"] = (() => {
-const { LEVELS, levelOf } = M["src\\game\\missions.js"];
+M["src/game/progress.js"] = (() => {
+const { LEVELS, levelOf } = M["src/game/missions.js"];
 
 const KEY = 'eucsy.progress.v2', OLD = 'eucsy.progress.v1'; // v1 knew no levels: everything was easy
 const time = (v) => Number.isFinite(v) && v > 0;
@@ -1663,7 +1688,7 @@ class Progress {
 
 return { Progress };
 })();
-M["src\\physics\\body.js"] = (() => {
+M["src/physics/body.js"] = (() => {
 /** Rigid body in the plane. x right, y up, angle counter-clockwise, SI units. */
 class Body {
   constructor(name, m, I, x = 0, y = 0, a = 0) {
@@ -1702,7 +1727,7 @@ const GROUND = new Body('ground', 0, 0);
 
 return { Body, GROUND };
 })();
-M["src\\physics\\constraints.js"] = (() => {
+M["src/physics/constraints.js"] = (() => {
 /**
  * Velocity constraints for a warm-started sequential-impulse solver.
  * Every constraint applies equal and opposite impulses, so internal joints and
@@ -1755,7 +1780,7 @@ class Pin {
  */
 class Muscle {
   constructor(A, B, { kp, kd, max, target = 0 }) {
-    Object.assign(this, { A, B, kp, kd, max, target, gain: 1, brace: 1, speed: null, j: 0, dt: 0.001 });
+    Object.assign(this, { A, B, kp, kd, max, target, rate: 0, gain: 1, brace: 1, speed: null, j: 0, dt: 0.001 });
   }
 
   pre(dt) {
@@ -1766,7 +1791,7 @@ class Muscle {
     } else {
       const kp = this.kp * this.gain, kd = this.kd * this.gain * this.brace;
       this.gamma = 1 / (dt * (kd + dt * kp));
-      this.bias = (B.a - A.a - this.target) * dt * kp * this.gamma;
+      this.bias = (B.a - A.a - this.target) * dt * kp * this.gamma - this.rate * kd / (kd + dt * kp); // damped against the speed he means to have
     }
     this.mass = 1 / (A.ii + B.ii + this.gamma);
     this.j = clamp(this.j, -this.lim, this.lim);
@@ -1925,9 +1950,9 @@ class Contact {
 
 return { Pin, Muscle, AngleLimit, RailRow, GripRow, Contact };
 })();
-M["src\\physics\\ground.js"] = (() => {
-const { Contact } = M["src\\physics\\constraints.js"];
-const { GROUND } = M["src\\physics\\body.js"];
+M["src/physics/ground.js"] = (() => {
+const { Contact } = M["src/physics/constraints.js"];
+const { GROUND } = M["src/physics/body.js"];
 
 const BITE = 0.03; // s in which a tyre gets its grip back
 
@@ -2019,7 +2044,7 @@ class CircleGround {
 
 return { CircleGround };
 })();
-M["src\\physics\\world.js"] = (() => {
+M["src/physics/world.js"] = (() => {
 /** Fixed-step world: forces, then constraint impulses, then positions. */
 class World {
   constructor({ gravity = 9.81, iterations = 20 } = {}) {
@@ -2057,7 +2082,7 @@ function momentum(bodies) {
 
 return { World, momentum };
 })();
-M["src\\sim\\random.js"] = (() => {
+M["src/sim/random.js"] = (() => {
 /** Seeded randomness. Any string is a valid seed. */
 function hashSeed(str) {
   let h = 2166136261;
@@ -2087,8 +2112,8 @@ function noise1(seed, x) {
 
 return { hashSeed, mulberry, noise1 };
 })();
-M["src\\sim\\imu.js"] = (() => {
-const { mulberry } = M["src\\sim\\random.js"];
+M["src/sim/imu.js"] = (() => {
+const { mulberry } = M["src/sim/random.js"];
 
 const G = 9.81, clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 /**
@@ -2145,7 +2170,7 @@ class Imu {
 
 return { Imu };
 })();
-M["src\\sim\\line.js"] = (() => {
+M["src/sim/line.js"] = (() => {
 /** A line the UI looks up in the language pack. Other modules emit keys, never display text. */
 const line = (key, vars) => (vars ? { key, vars } : { key });
 
@@ -2169,7 +2194,7 @@ const wade = (kind, depth) => ({ type: 'wade', kind, depthCm: Math.round(depth *
 
 return { line, thing, surf, wade };
 })();
-M["src\\sim\\motor.js"] = (() => {
+M["src/sim/motor.js"] = (() => {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const COAST = 14; // N·m resisting a dead wheel: magnets, bearings, and scraping on its side, which a side view cannot show
 const KE = 1.26, KE_DIAMETER = 0.36; // V·s/rad of the standard winding on a motor of that diameter
@@ -2273,9 +2298,9 @@ class Balancer {
 
 return { motorLimits, Balancer };
 })();
-M["src\\sim\\incident.js"] = (() => {
-const { line, surf, thing, wade } = M["src\\sim\\line.js"];
-const { motorLimits } = M["src\\sim\\motor.js"];
+M["src/sim/incident.js"] = (() => {
+const { line, surf, thing, wade } = M["src/sim/line.js"];
+const { motorLimits } = M["src/sim/motor.js"];
 
 /**
  * The black box. Watches the ride without touching it, and after a fall tells what led to it, first cause first.
@@ -2407,9 +2432,9 @@ class BlackBox {
 
 return { BlackBox };
 })();
-M["src\\sim\\terrain.js"] = (() => {
-const { COVERS, SURFACES, TREADS } = M["src\\sim\\config.js"];
-const { hashSeed, mulberry, noise1 } = M["src\\sim\\random.js"];
+M["src/sim/terrain.js"] = (() => {
+const { COVERS, SURFACES, TREADS } = M["src/sim/config.js"];
+const { hashSeed, mulberry, noise1 } = M["src/sim/random.js"];
 
 const CHUNK = 40;   // metres
 const GRID = 0.25;  // base sampling
@@ -2761,9 +2786,9 @@ class Terrain {
 
 return { DEEP, OBSTACLE_KINDS, Terrain };
 })();
-M["src\\sim\\judgement.js"] = (() => {
-const { line, surf, thing } = M["src\\sim\\line.js"];
-const { DEEP } = M["src\\sim\\terrain.js"];
+M["src/sim/judgement.js"] = (() => {
+const { line, surf, thing } = M["src/sim/line.js"];
+const { DEEP } = M["src/sim/terrain.js"];
 
 /**
  * What the rider sees and does about it on his own.
@@ -2919,10 +2944,10 @@ class Judgement {
 
 return { SKILL, skillsOf, Judgement };
 })();
-M["src\\sim\\rider.js"] = (() => {
-const { Body } = M["src\\physics\\body.js"];
-const { Pin, Muscle, AngleLimit } = M["src\\physics\\constraints.js"];
-const { momentum } = M["src\\physics\\world.js"];
+M["src/sim/rider.js"] = (() => {
+const { Body } = M["src/physics/body.js"];
+const { Pin, Muscle, AngleLimit } = M["src/physics/constraints.js"];
+const { momentum } = M["src/physics/world.js"];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (v, to, step) => v + clamp(to - v, -step, step);
@@ -2944,6 +2969,8 @@ const SEG = {
 /** Leaning back: how far the trunk folds, rad; how fast it goes down and comes up, rad/s; how far back the hands fly, rad; and how little he may still lean forward, rad, before he starts. */
 const FOLD = { hips: 0.3, down: 4, up: 1.5, hands: 1, from: 0.08 };
 const ANKLE_H = 0.07;
+const ZED = 1.5;    // steered by the pointer, the trunk tilts this much for every rad of the shin: that leaves one pose for each place of the chest
+const CHEST = 0.7;  // the point the pointer holds, as a share of the trunk from the hips
 const ANKLE_X = -0.055; // ankle sits behind the axle so the foot is centred on it
 
 /** How far the arms swing forward for a given crouch, rad. */
@@ -3138,6 +3165,7 @@ class Rider {
       // runs from axle to centre of mass, and its distance from the knee sets the torque.
       const hold = 0.5 * upper * g * (ANKLE_X + Math.sin(p.shin) * this.len.shin - Math.tan(this.leanTarget) * (ANKLE_H + Math.cos(p.shin) * this.len.shin));
       const knee = power > 1 ? power * 2.4 : 1 + 1.4 * Math.max(0, this.crouch - 0.1) + 3 * this.straight; // hop hard, brace when low, lock when straight
+      l.knee.rate = l.hip.rate = 0;
       l.knee.gain = knee;
       // Posture is corrected slowly, so the average bend holds while quick hits still flex the knee.
       const bend = l.thigh.a - l.shin.a;
@@ -3174,6 +3202,94 @@ class Rider {
     }
   }
 
+  /** From the hips to the chest for a trunk tilt b. */
+  #trunk(b) { const d = this.len.torso * CHEST; return { x: Math.sin(b) * d, y: Math.cos(b) * d }; }
+  /** The chest, the point that the pointer holds, in the world. */
+  get held() { const t = this.torso; return t.toWorld(0, t.lo + this.len.torso * CHEST); }
+
+  /** Knee forward, hips back: thigh and trunk for a given shin and the chest at (x, y) from the ankle. */
+  #two(shin, x, y) {
+    const l = this.len, dx = x - Math.sin(shin) * l.shin, dy = y - Math.cos(shin) * l.shin, D = Math.hypot(dx, dy), A = Math.atan2(dx, dy);
+    let b = 0.2, thigh = 0;
+    for (let i = 0; i < 4; i++) {
+      const e = this.#trunk(b), T = Math.hypot(e.x, e.y), off = b - Math.atan2(e.x, e.y), d = clamp(D, Math.abs(T - l.thigh) + 0.02, 0.9985 * (T + l.thigh));
+      thigh = A - Math.acos(clamp((d * d + l.thigh ** 2 - T * T) / (2 * d * l.thigh), -1, 1));
+      b = A + Math.acos(clamp((d * d + T * T - l.thigh ** 2) / (2 * d * T), -1, 1)) + off;
+    }
+    return { shin, thigh, torso: b };
+  }
+
+  /** The one pose with the ankles in place and the chest at (x, y) from them. */
+  zed(x, y) {
+    const N = this.rest ??= this.#solvePose(0.1, 0), f = (s) => this.#two(s, x, y).torso - N.torso - ZED * (s - N.shin);
+    let lo = -0.14, hi = 0.42;
+    if (f(lo) <= 0) hi = lo; else if (f(hi) >= 0) lo = hi;
+    for (let i = 0; i < 14 && hi > lo; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
+    const p = this.#two((lo + hi) / 2, x, y), c = this.#com(p.shin, p.thigh, p.torso, 0.3);
+    p.high = c.y; p.lean = Math.atan2(c.x + ANKLE_X, c.y + ANKLE_H);
+    return p;
+  }
+
+  /** Where a pose really puts the chest, from the ankle, m. */
+  chestOf(p) { const l = this.len, t = this.#trunk(p.torso); return { x: Math.sin(p.shin) * l.shin + Math.sin(p.thigh) * l.thigh + t.x, y: Math.cos(p.shin) * l.shin + Math.cos(p.thigh) * l.thigh + t.y }; }
+
+  /**
+   * One control tick with the chest pinned at (x, y) from the ankle. rush: 0..1, how fast he means to move. K: POINTER of the
+   * simulator. swing: way the arms swing, dip: how far the pedals dropped in front, rad. most: what the motor can still give, N·m.
+   */
+  pull(dt, { x, y, rush, K, swing = 0, dip = 0 }, { wheel, chassis, pedalY, planted, airborne, footLoad, most }) {
+    const com = momentum(this.bodies); this.com = com;
+    const h = Math.max(0.3, com.y - pedalY), phi = Math.atan2(com.x - wheel.x, h), rate = (com.vx - wheel.vx) / h;
+    this.lean = phi; this.leanRate = rate;
+    if (this.limp) return;
+    const old = this.pose, p = this.pose = this.zed(x, y), turn = (a, b) => clamp((a - b) / dt, -15, 15);
+    this.kneeRate = (this.kneeRate ?? 0) + (turn(p.shin - p.thigh, old.shin - old.thigh) - (this.kneeRate ?? 0)) * Math.min(1, dt / 0.01);
+    this.hipRate = (this.hipRate ?? 0) + (turn(p.thigh - p.torso, old.thigh - old.torso) - (this.hipRate ?? 0)) * Math.min(1, dt / 0.01);
+    this.straight = this.upright = this.fold = 0; this.leanTarget = p.lean; this.crouch = clamp((p.shin - p.thigh - 0.14) / 1.4 + 0.1, 0, 1);
+    const g = 9.81, M = this.totalMass, S = K.strength;
+    let ankle = 0;
+    if (planted) {
+      const ax = this.legs[0].shin.toWorld(0, this.legs[0].shin.lo).x, foot = this.legs[0].foot;
+      this.load += (footLoad - this.load) * Math.min(1, dt / K.sense);
+      ankle = (M * g + K.carry * (this.load - M * g)) * (com.x - ax) + K.ap * (phi - this.leanTarget) + K.ad * rate - K.heel * dip; // pedals dropping in front: weight on the heels
+      const F = Math.max(200, this.load);
+      ankle = clamp(ankle, 0.6 * F * (foot.back - ANKLE_X), 0.9 * F * (foot.front - ANKLE_X)) / 2;
+    }
+    // What reaches the axle is what the motor has to answer. His weight stands ahead of the ankle, and that part is no load.
+    const own = -ANKLE_X * Math.max(200, this.load) / 2;
+    if (planted) ankle = clamp(ankle, own - most / 2, own + most / 2);
+    if (airborne) ankle = clamp(125 * chassis.a + 4 * chassis.w, -20, 20);
+    this.ankleTorque = 2 * ankle;
+    const upper = M - 2 * (this.mass.foot + this.mass.shin);
+    for (const l of this.legs) {
+      l.knee.rate = this.kneeRate; l.hip.rate = this.hipRate;
+      l.shin.w += ankle * dt * l.shin.ii; l.foot.w -= ankle * dt * l.foot.ii;
+      l.ankle.gain = planted ? 3 : 8; l.ankle.target = l.shin.a - chassis.a;
+      const hold = 0.5 * upper * g * (ANKLE_X + Math.sin(p.shin) * this.len.shin - Math.tan(p.lean) * (ANKLE_H + Math.cos(p.shin) * this.len.shin));
+      const gain = K.soft + 1.4 * Math.max(0, this.crouch - 0.1) + K.stiff * rush;
+      l.knee.gain = gain; l.hip.gain = 1 + K.hip * rush;
+      l.knee.target = p.shin - p.thigh - (planted ? hold / (l.knee.kp * gain) : 0);
+      l.hip.target = p.thigh - p.torso;
+      l.hip.max = 280 * S; l.knee.max = 330 * S;
+      l.knee.brace = l.hip.brace = K.brace;
+    }
+    this.neck.target = p.torso * 0.75;
+    this.swing = swing;
+    for (const a of this.arms) {
+      if (swing) { this.#windmill(a, swing); continue; }
+      a.shoulder.speed = null; a.shoulder.max = 30; a.elbow.max = 25; // hang and balance
+      const want = this.torsoTilt() - 0.1 - 0.12 * a.side + armReach(this.crouch), q = a.upper.a - this.torso.a;
+      a.shoulder.target = want + Math.round((q - want) / (2 * Math.PI)) * 2 * Math.PI; a.elbow.target = 0.35 + 0.5 * this.crouch;
+    }
+  }
+
+  /** Arms swing: both push off together, then drift half a turn apart, so only the reaction torque is felt. */
+  #windmill(a, swing) {
+    const gap = this.arms[1].upper.a - this.arms[0].upper.a, wrap = Math.atan2(Math.sin(gap - Math.PI * swing), Math.cos(gap - Math.PI * swing));
+    a.shoulder.speed = swing * this.cfg.armSpeed - clamp(2.5 * wrap, -5, 5) * a.side;
+    a.shoulder.max = this.cfg.armTorque; a.elbow.target = 0.05;
+  }
+
   /** Bends one arm so that the hand goes to a point in the world. */
   #reachFor(a, { x, y }) {
     const S = a.upper.toWorld(0, a.upper.lo), dx = x - S.x, dy = y - S.y, u = a.upper.len, w = a.fore.len;
@@ -3194,10 +3310,10 @@ class Rider {
   }
 }
 
-return { Rider };
+return { ANKLE_X, Rider };
 })();
-M["src\\sim\\runner.js"] = (() => {
-const { momentum } = M["src\\physics\\world.js"];
+M["src/sim/runner.js"] = (() => {
+const { momentum } = M["src/physics/world.js"];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -3206,6 +3322,9 @@ const G = 9.81;
 /** Leg strength on foot, N·m per leg. Running out of these is what ends a fast run. */
 const LIMIT = { ankle: 200, knee: 300, hip: 280 };
 const SLOW = 0.9; // below this the runner balances instead of running, m/s
+
+/** Coming to rest on a slope. from, full: speeds, m/s; bend: m; sink: m per slope; hold: 1/s; learn: 1/s2; most: m/s2. */
+const BRACE = { from: 1.8, full: 1.1, bend: 0.1, sink: 0.25, hold: 6, learn: 5, most: 5 };
 
 /** Gait constants, found by a search over many exits from the wheel. This set is for flat ground and moderate speed. */
 const FLAT = {
@@ -3283,10 +3402,27 @@ class Runner {
     this.#arms(tilt, v, !stance.length || this.t < 0.5);
 
     if (this.help) this.#steady(dt, h, v, tilt, stance.length);
+    this.#brace(dt, v, stance.length);
 
     this.still = Math.abs(v) < 0.25 && Math.abs(this.rise) < 0.2 && stance.length === 2 ? this.still + dt : 0;
     if (this.still > 0.4) this.state = 'stood';
     else if (this.state === 'stood' && Math.abs(v) > 0.6) this.state = 'run';
+  }
+
+  /** 0 while he runs, 1 when he has all but stopped on a slope. Level ground needs none of it. */
+  #settling(v) { return clamp((BRACE.from - Math.abs(v)) / (BRACE.from - BRACE.full), 0, 1) * clamp(Math.abs(this.slope) / 0.1, 0, 1); }
+
+  /**
+   * On a slope every step of a standing man ends a little lower, and he would walk backwards down the hill for ever.
+   * Once he is nearly stopped the outside hand holds him there, whatever the speed was that he left the wheel at.
+   */
+  #brace(dt, v, feet) {
+    if (!feet) return;
+    const k = this.#settling(v);
+    if (!k) { this.leant = 0; return; }
+    this.leant = clamp((this.leant ?? 0) + BRACE.learn * v * dt, -BRACE.most, BRACE.most); // the longer he keeps sliding, the firmer
+    const slow = -clamp(BRACE.hold * v + this.leant, -BRACE.most, BRACE.most) * k;
+    for (const b of this.r.bodies) b.vx += slow * dt;
   }
 
   /** Outside help: keeps the body from sinking, levels the trunk and takes off a little speed. */
@@ -3343,7 +3479,7 @@ class Runner {
     const lean = clamp(-this.gait.leanV * v, -0.25, 0.25) + this.gait.lean; // lean back against the speed
     const upright = this.gait.kTilt * (tilt - lean) - this.gait.dTilt * r.torso.w; // wanted torque about the centre of mass, backward positive
     const P = stance.map((s) => this.#foot(s));
-    const speed = Math.abs(v), tall = r.cfg.height * 0.54;
+    const speed = Math.abs(v), tall = r.cfg.height * 0.54 - this.#settling(v) * Math.min(BRACE.bend, BRACE.sink * Math.abs(this.slope)); // on a slope the lower foot needs a longer reach
     let up;
     if (speed > 1.6 && stance.length === 1) {
       // Running: leave the ground with enough lift for the next leg to come through.
@@ -3455,9 +3591,9 @@ class Runner {
 
 return { Runner };
 })();
-M["src\\sim\\suspension.js"] = (() => {
-const { Body } = M["src\\physics\\body.js"];
-const { Pin, RailRow } = M["src\\physics\\constraints.js"];
+M["src/sim/suspension.js"] = (() => {
+const { Body } = M["src/physics/body.js"];
+const { Pin, RailRow } = M["src/physics/constraints.js"];
 
 const STOP_K = 300000, STOP_C = 1500;
 
@@ -3568,22 +3704,22 @@ class Suspension {
 
 return { suspensionPath, Suspension };
 })();
-M["src\\sim\\simulator.js"] = (() => {
-const { Body } = M["src\\physics\\body.js"];
-const { GROUND } = M["src\\physics\\body.js"];
-const { Contact, GripRow } = M["src\\physics\\constraints.js"];
-const { CircleGround } = M["src\\physics\\ground.js"];
-const { World } = M["src\\physics\\world.js"];
-const { configure, defaults, derive, sinkForce, sinkStep, wadeForce } = M["src\\sim\\config.js"];
-const { Imu } = M["src\\sim\\imu.js"];
-const { BlackBox } = M["src\\sim\\incident.js"];
-const { Judgement } = M["src\\sim\\judgement.js"];
-const { line } = M["src\\sim\\line.js"];
-const { Balancer, motorLimits } = M["src\\sim\\motor.js"];
-const { Rider } = M["src\\sim\\rider.js"];
-const { Runner } = M["src\\sim\\runner.js"];
-const { Suspension } = M["src\\sim\\suspension.js"];
-const { Terrain } = M["src\\sim\\terrain.js"];
+M["src/sim/simulator.js"] = (() => {
+const { Body } = M["src/physics/body.js"];
+const { GROUND } = M["src/physics/body.js"];
+const { Contact, GripRow } = M["src/physics/constraints.js"];
+const { CircleGround } = M["src/physics/ground.js"];
+const { World } = M["src/physics/world.js"];
+const { configure, defaults, derive, sinkForce, sinkStep, wadeForce } = M["src/sim/config.js"];
+const { Imu } = M["src/sim/imu.js"];
+const { BlackBox } = M["src/sim/incident.js"];
+const { Judgement } = M["src/sim/judgement.js"];
+const { line } = M["src/sim/line.js"];
+const { Balancer, motorLimits } = M["src/sim/motor.js"];
+const { ANKLE_X, Rider } = M["src/sim/rider.js"];
+const { Runner } = M["src/sim/runner.js"];
+const { Suspension } = M["src/sim/suspension.js"];
+const { Terrain } = M["src/sim/terrain.js"];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const SHOE = { k: 35000, c: 600, mu: 1.2 }; // pedals have grip pins
@@ -3612,6 +3748,70 @@ const LEAN_RATE = 1.8; // rad/s, how fast the rider shifts his weight
 /** Careful: Ctrl held. lean: share of the usual lean; rate: share of the usual lean rate; grip, motor: shares of the spare grip and pull; notice, start: how soon he heeds the pedals and the balance reflex; crouch: knees a little more bent than standing, still short of a jump. */
 const CAREFUL = { lean: 0.55, rate: 0.5, grip: 0.55, motor: 0.55, notice: 0.008, start: 0.07, feel: 0.01, crouch: 0.2 };
 const EASE = { from: 0.2, rate: 0.5, raised: 0.3 }; // leaning further out than this, rad, goes slower, rad/s, while the shins meet the pads; faster overloads the motor. raised: once the pedals have come up
+/**
+ * Riding by the pointer. The pointer holds his chest at a place measured from the anchor, the point where the tyre stands.
+ * It is only a wish: he gets there as fast as a man can move, and no further than the pedals, the pads and the motor hold him.
+ */
+const POINTER = {
+  // Lean limits
+  follow: 12, close: 2.5, open: 1, // how the limits of the lean move: 1/s, and at most rad/s in and out
+  lean: 0.48, // furthest lean, rad
+  ahead: 0.6, // how far ahead he reads the slope, s
+  spare: 0.75, // share of the motor he may ask for going forward
+  back: 0.5, // and braking
+  toes: 1.02, // how much of the pedal in front of the axle carries him
+  heels: 0.58, // and behind it
+  legs: 130, // what his legs can press into the rear pads, N·m
+  // Down a steep slope, see #holds
+  steep: 0.4, // sine of the slope
+  pad: 0.22, // lean with the shins on the rear pads, rad
+  run: 0.1, // pointer less than this short of the running lean, rad: he lets it run
+  settle: 1, // how fast he moves over, rad/s
+  rise: 0.6, // and stands up for it, m/s
+  // How the body follows
+  near: 14, // 1/s
+  vx: 3, // m/s
+  ax: 15, // m/s2
+  up: 2, // m/s
+  down: 1.2, // m/s
+  push: 9, // m/s2
+  stop: 5, // m/s2
+  drop: 4, // m/s2
+  tuck: 0.36, // how low he can go, m
+  over: 0.1, // how far his legs reach past standing, m
+  // A flick up and the jump
+  calm: 0.8, // slower is no flick, m/s
+  sharp: 2, // full flick, m/s
+  spent: 0.25, // how long it lasts, s
+  eager: 1.6, // at its start
+  leap: 1.55, // push-off, m/s
+  kick: 25, // m/s2
+  free: 60, // m/s2
+  ready: 0.15, // knees bent in the air, m
+  fold: 1.5, // m/s
+  // Landing
+  give: 0.04, // how far the pointer may run ahead of his real chest, m
+  land: 0.08, // within a second after a jump
+  yield: 0.02, // s
+  // Let go
+  glide: 0.35, // how fast the pointer goes back to standing, s
+  letGo: 2, // the longest it may take on the ground, s
+  // Strength
+  strength: 0.7, // share of the full strength of the legs
+  soft: 1, // legs at rest
+  stiff: 8, // added when he moves fast
+  hip: 3,
+  brace: 8, // damping
+  from: 0.3, // m/s
+  full: 1.2, // m/s
+  fade: 0.03, // s
+  ap: 1900, // ankles, N·m/rad
+  ad: 700, // N·m s/rad
+  carry: 0.5, // share of the load of a landing they answer
+  sense: 0.01, // s
+  heel: 400, // weight to the heels when the pedals drop in front, N·m/rad
+};
+
 /** Hard braking: he sits back as on a chair and holds the top of the shell with one hand. crouch: how low; from, to: speed at which he sits down and gets up, m/s; hand: pull of the hand, N; lean: how much further back the hand lets him lean without pads, rad; rate, down: how fast he leans, rad/s, and sits down, 1/s: faster would overload the motor */
 const SEAT = { crouch: 1, from: 2, to: 0.9, hand: 250, lean: 0.12, rate: 1.1, down: 3 };
 /** Pedal rise the rider notices, and the light touch he then rides at, rad; trim: how quickly he
@@ -3637,7 +3837,7 @@ class Simulator {
     this.world = new World();
     this.t = 0; this.steps = 0;
     this.fallen = false; this.reason = null; this.airTime = 0; this.offTime = 0;
-    this.input = { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0 };
+    this.input = { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0, chest: null }; // chest: where the pointer holds his chest, {x, y} in metres from the anchor, or null: then the keys ride
     this.cruise = 0; this.cruiseI = 0; this.hopPhase = 'none'; this.hopT = 0; this.extendHeld = false; this.landed = 9; this.jumped = false; this.sink = 0; this.slip = 0; this.airDrag = 0;
     const effort = clamp((cfg.euc.mass - 16) / 22, 0, 1.6) ** 2 * (cfg.suspension.type === 'rigid' ? 0.3 : 1); // soft suspension swallows part of the push
     this.hop = Object.fromEntries(Object.entries(HOP.light).map(([k, v]) => [k, v + (HOP.heavy[k] - v) * (k === 'rate' ? effort : Math.min(1, effort))]));
@@ -3655,6 +3855,10 @@ class Simulator {
     this.world.bodies.push(this.wheel, this.chassis);
     this.world.constraints.push(this.suspension);
     this.rider = new Rider(cfg.rider, this.world, at, y + E.pedalY, at, { rear: E.pedalRear, front: E.pedalFront });
+    // Standing: his chest from the anchor, the pedals over the ground, and the chest over the ankles.
+    const pedals = this.chassis.toWorld(0, E.pedalY - E.comY).y, chest = this.rider.held;
+    this.stand = { x: chest.x - this.wheel.x, y: chest.y - this.wheel.y + R };
+    this.stood = pedals - this.wheel.y + R; this.tall = chest.y - pedals - 0.07; this.grab = null; this.padHelp = 0; // grab: state of the pointer while it is held
 
     // Feet on pedals (heel and toe), shins on front and rear pads, legs gripping the shell.
     this.pedals = []; this.pads = []; this.hooks = []; this.grips = [];
@@ -3754,7 +3958,7 @@ class Simulator {
     // Squeezing legs always resist the wheel dropping away. They carry the rider's weight only
     // while he squeezes on purpose or the feet are light, as when settling back onto the pedals.
     this.#holdOn(dt, out);
-    const light = this.squeeze ? 1 : clamp(1 - this.footLoad / (2 * this.rider.totalMass), 0, 1);
+    const light = this.squeeze && !((this.input.chest || this.grab) && this.airTime === 0) ? 1 : clamp(1 - this.footLoad / (2 * this.rider.totalMass), 0, 1);
     for (const g of this.grips) {
       const S = g.shin, w = S.toWorld(0, S.lo + E.padHeight - E.pedalY - 0.07);
       g.row.prepare(dt, E.grip * (this.squeeze ? this.hop.squeeze : 1) / 2, light, nx, ny, w.x - B.x, w.y - B.y, w.x - S.x, w.y - S.y);
@@ -3943,6 +4147,148 @@ class Simulator {
     return dir > 0 ? clamp(lean, 0, drag) : clamp(lean, -drag, 0);
   }
 
+  /** How low the pointer can bring his chest, m. */
+  get tuck() { return POINTER.tuck; }
+
+  /** Height of the ground under the tyre, evened out over its length. */
+  groundAt(x = this.wheel.x) { let y = 0; for (let i = -3; i <= 3; i++) y += this.terrain.height(x + i * 0.12); return y / 7; }
+
+  /**
+   * The furthest lean that can be held forward (front) and back (rear), rad. The motor has to push the wheel forward under him, against the slope,
+   * and what he can load it with goes through his toes, and through the pads if his shins are on them.
+   * T = drive torque: his weight ahead of the axle asks for T and for speeding up, and the slope takes its part of that.
+   */
+  #holds(dt, start, calm, seen, some) {
+    const { wheel: W, terrain: G, rider: R, cfg } = this, K = POINTER, g = 9.81, r = cfg.wheel.radius, m = R.totalMass, all = m + cfg.euc.mass, v = W.vx;
+    const x = W.x + Math.max(0, v) * K.ahead, climb = Math.sin(Math.atan(Math.max(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
+    const pads = this.pads.reduce((sum, p) => sum + (p.side > 0 && p.c.active ? p.c.N.j / dt * (cfg.euc.padHeight + p.end * this.padHalf) : 0), 0);
+    if (start) { this.padHelp = 0; }
+    this.padHelp += (pads - this.padHelp) * Math.min(1, dt / 0.05);
+    const toes = K.toes * Math.min(R.legs[0].foot.front, cfg.euc.pedalFront) * m * g * Math.sqrt(1 - climb * climb) + this.padHelp, motor = K.spare * motorLimits(cfg.motor, r).torqueAt(Math.abs(v) / r) - this.#drag() * r;
+    // The motor counts at the speed he travels: in a jump the free wheel spins up, and that says nothing about the landing.
+    const T = Math.max(0, Math.min(toes, motor)), h = Math.max(0.5, R.com.y - W.y);
+    const most = clamp(T / (m * g * h) + T / (all * r * g) - climb, -0.3, K.lean);
+    // Braking the same way through his heels, or with his shins on the rear pads. legs: what his legs can press there, N·m.
+    const heel = K.heels * Math.min(-R.legs[0].foot.back, -cfg.euc.pedalRear) * m * g * Math.sqrt(1 - climb * climb), B = Math.min(cfg.euc.pads ? K.legs : heel, K.back * motorLimits(cfg.motor, r).torqueAt(0));
+    const down = Math.sin(Math.atan(Math.min(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
+    let rear = v > 0 ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
+    // Down a steep slope the heels alone cannot hold him back even if he stands upright. So he either rests his shins
+    // on the rear pads and brakes, or leans forward and lets it run. In between he would tip over backwards.
+    const free = -down - heel * (1 / (m * g * h) + 1 / (all * r * g));
+    this.gap = cfg.euc.pads && v > 0.5 && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
+    rear = Math.min(rear, some);
+    if (this.gap) rear = Math.max(rear, K.pad + 0.02);
+    // What he sees ahead only takes back a lean forward, and never further than to standing.
+    this.#ease('front', Math.min(most, Math.max(calm, seen)), dt, start);
+    this.#ease('rear', rear, dt, start);
+  }
+
+  /** A limit moves, it does not jump: quickly when there is less room, slowly when there is more. */
+  #ease(key, to, dt, start) {
+    if (start || this[key] == null) this[key] = to;
+    else this[key] += clamp((to - this[key]) * POINTER.follow, -POINTER.close, POINTER.open) * dt;
+  }
+
+  /**
+   * The outline of all places his chest can be brought to, m from the anchor: by joints, pads and the present limits of the lean.
+   * The poses are worked out once, row by row, and the edge is read between them, so that it moves smoothly.
+   */
+  zone() {
+    const { rider: R } = this, K = POINTER, rows = 14, cols = 32, from = -K.lean, step = 2 * K.lean / cols, key = Math.round(this.stood * 100);
+    if (this.reach?.key !== key) {
+      this.reach = { key, rows: [] };
+      for (let i = 0; i <= rows; i++) {
+        const y = this.stand.y - K.tuck * i / rows - this.stood - 0.07, row = [];
+        for (let k = 0; k <= cols; k++) {
+          let lo = -1, hi = 1.2;
+          for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (R.zed(m, y).lean > from + k * step) hi = m; else lo = m; }
+          const c = R.chestOf(R.zed(lo, y));
+          row.push({ x: c.x + ANKLE_X, y: c.y + this.stood + 0.07 });
+        }
+        this.reach.rows.push(row);
+      }
+    }
+    const edge = (row, lean) => {
+      const at = clamp((lean - from) / step, 0, cols), k = Math.min(cols - 1, Math.floor(at)), f = at - k, a = row[k], b = row[k + 1];
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    };
+    const { rows: list } = this.reach, front = this.front ?? K.lean, rear = this.rear ?? K.lean;
+    return [...list.map((row) => edge(row, -rear)).reverse(), { x: this.stand.x, y: this.stand.y }, ...list.map((row) => edge(row, front))];
+  }
+
+
+  /**
+   * Where the pointer is now. Let go, it glides back to standing by itself and only then the keys take over, so he straightens
+   * up without a jerk and lands the jump he is in. A key ends it at once, but not in the air. null: the keys ride.
+   */
+  #pointer(dt) {
+    const { input: I, grab: q, stand } = this, K = POINTER;
+    if (I.chest) { if (q) q.ease = null; return I.chest; }
+    if (!q) return null;
+    const e = q.ease ??= { x: q.x, y: Math.min(q.y, stand.y), t: 0 }, k = Math.min(1, dt / K.glide);
+    if (this.airTime > 0) e.t = 0; else e.t += dt;
+    e.x += (stand.x - e.x) * k; e.y += (stand.y - e.y) * k;
+    const there = Math.hypot(q.x - stand.x, q.y - stand.y) < 0.03 && Math.abs(q.vy) < 0.2, key = I.lean || I.crouch || I.extend;
+    return e.t > (key ? 0 : there ? 0.15 : K.letGo) ? null : e;
+  }
+
+  /** One tick with the pointer held. No phases: contact, load and the pointer decide everything. */
+  #pull(dt, planted, H) {
+    const { wheel: W, chassis: B, rider: R, cfg, stand, stood, input: { careful } } = this, K = POINTER, start = !this.grab;
+    const pedalY = B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, under = this.groundAt();
+    // x, y: the pointer that the body follows, as the wanted one but no faster than a man can move.
+    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false };
+    this.cruise = Math.abs(this.speed) < 0.8 ? 0 : this.speed; this.cruiseI = 0; this.heedV = null; this.extendHeld = true; // let go, and he holds this speed
+
+    // He pushes off as hard as the pointer was flicked up, not for as long as it stays up there: one flick, one jump.
+    if (H.y !== q.seen) { q.pace = (H.y - q.seen) / Math.min(0.05, Math.max(this.t - q.at, dt)); q.seen = H.y; q.at = this.t; } else if (this.t - q.at > 0.05) q.pace = 0;
+    q.climb += (q.pace - q.climb) * Math.min(1, dt / 0.02);
+    q.flick = Math.max(q.flick - dt / K.spent, K.eager * clamp((q.climb - K.calm) / (K.sharp - K.calm), 0, 1));
+    const leap = H.y > stand.y + 0.05 ? Math.min(1, q.flick) : 0, mix = (a, b) => a + (b - a) * leap;
+    const share = (R.totalMass + cfg.euc.mass) / R.totalMass, up = mix(K.up, K.leap * share) * share; // pushes harder off a heavy wheel
+
+    q.vx += clamp(clamp((H.x - q.x) * K.near, -K.vx, K.vx) - q.vx, -K.ax * dt, K.ax * dt);
+    // Within reach he starts and stops softly enough to keep the wheel on the ground. Above his reach there is nothing
+    // to stop for: his legs run out, and he takes off. Without a flick he stops at his full height, however high the pointer is.
+    // The limits are for his weight, not for his chest: near standing the hips drop much faster than the chest.
+    const px = q.x - ANKLE_X, py = q.y - stood - 0.07, gear = clamp((R.zed(px, py).high - R.zed(px, py - 0.01).high) / 0.01, 0.6, 4);
+    const low = stand.y - K.tuck, top = stand.y + K.over, gap = clamp(H.y, low, leap > 0 ? Infinity : stand.y) - q.y;
+    const vy = gap > 0 ? Math.min(up, Math.sqrt(2 * mix(K.stop, K.free) * gap), gap * K.near) : -Math.min(K.down / gear, Math.sqrt(2 * 14 * -gap), -gap * K.near);
+    q.vy += clamp(vy - q.vy, -K.drop / (q.vy > 0.3 ? 1 : gear) * dt, mix(K.push, K.kick) * dt);
+    if (q.y + q.vy * dt < low) q.vy = Math.max(0, (low - q.y) / dt);
+    // Off the ground he keeps his knees bent, whatever the pointer says: that is what he will land on.
+    if (this.airTime > 0.04 && q.y > stand.y - K.ready) q.vy = -Math.min(K.fold, (q.y - stand.y + K.ready) * 20);
+    if (q.y + q.vy * dt > top) { q.y = top; q.vy = 0; }
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    // Pressed down by a landing he gives way first and stands up from there. Only a flick makes him push against it.
+    if (this.airTime > 0.08) q.flew = this.t;
+    if (leap === 0 && this.airTime === 0) {
+      const real = R.held.y - under + (this.t - q.flew < 1 ? K.land : K.give);
+      if (q.y > real) { q.y += (real - q.y) * Math.min(1, dt / K.yield); q.vy = Math.min(q.vy, Math.max(0, R.com.vy)); }
+    }
+
+    // The place from the ankles, and no further out than he can be held up.
+    let x = q.x - ANKLE_X;
+    // Braking down a steep slope he stands up: with bent knees his shins do not reach the rear pads.
+    q.lift += clamp((this.gap && q.brakes ? Math.max(0, stand.y - 0.02 - q.y) : 0) - q.lift, -K.rise * dt, K.rise * dt);
+    const y = Math.max(q.y + q.lift - stood - 0.07, this.tall - K.tuck), lean = (at) => R.zed(at, y).lean, to = lean(x);
+    const calm = Math.max(0, lean(stand.x - ANKLE_X)), some = careful ? this.#carefulLimit() : Infinity;
+    if (R.com) this.#holds(dt, start, calm, Math.min(this.judgement.look().cap, some), some);
+    let want = clamp(to, -this.rear, Math.max(this.front, -this.rear));
+    if (this.gap && want > this.gap.from && want < this.gap.to) want = want < this.gap.to - K.run ? this.gap.from : this.gap.to;
+    q.brakes = !!this.gap && want <= this.gap.from;
+    // On steep ground he moves over to the pads without haste: falling onto them would overload the motor.
+    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * 2 * dt); else q.tilt = null;
+    if (Math.abs(to - want) > 1e-4) { let lo = -0.9, hi = 1.2; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (lean(m) > want) hi = m; else lo = m; } x = lo; }
+
+    q.rush = Math.max(clamp((Math.abs(q.vy) - K.from) / K.full, 0, 1), q.rush * (1 - dt / K.fade));
+    q.tense = this.airTime > 0 ? 0.15 : Math.max(0, q.tense - dt); this.squeeze = q.rush > 0.05 || q.tense > 0;
+    this.hopPhase = 'none'; this.seated = false;
+    const tip = this.#reflex(dt), swing = this.airTime === 0 ? (tip ? -tip : this.#risk()) : 0; this.saving = 0; this.doom = 0; // the arms are his own, the place of the chest is not
+    R.pull(dt, { x, y, rush: q.rush, K, swing, dip: clamp(-B.a - this.balancer.setpoint, 0, 0.3) }, { wheel: W, chassis: B, pedalY, planted, airborne: this.airTime > 0.005, footLoad: this.footLoad, most: Math.max(0, motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) - this.padHelp) });
+  }
+
+
   /** Turn player intent into rider targets. */
   #intent(dt) {
     const { rider: R, input: I, cfg } = this, v = this.speed;
@@ -4101,7 +4447,12 @@ class Simulator {
     const { wheel: W, chassis: B, rider: R, cfg } = this;
     if (!this.fallen) {
       const planted = this.footLoad > 60 || this.steps < 50;
-      R.update(dt, this.#intent(dt), { wheel: W, chassis: B, pedalY: B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, planted, most: this.landed < FLIGHT.settle ? motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) : Infinity, airborne: this.airTime > (this.hopPhase === 'none' ? 0.01 : 0), footLoad: this.footLoad });
+      const hold = this.#pointer(dt);
+      if (hold) this.#pull(dt, planted, hold); else {
+        this.grab = null;
+        if (planted && this.airTime === 0) this.stood += (B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y - this.groundAt() - this.stood) * dt / 0.5; // the suspension settles under him
+        R.update(dt, this.#intent(dt), { wheel: W, chassis: B, pedalY: B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, planted, most: this.landed < FLIGHT.settle ? motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) : Infinity, airborne: this.airTime > (this.hopPhase === 'none' ? 0.01 : 0), footLoad: this.footLoad });
+      }
     }
     if (this.runner) {
       const sum = (list) => list.reduce((s, h) => s + h.force, 0), hits = (re) => sum(this.bodyHits.filter(([n]) => re.test(n)).map(([, h]) => h));
@@ -4211,7 +4562,124 @@ class Simulator {
 
 return { Simulator };
 })();
-M["src\\ui\\controls.js"] = (() => {
+M["src/ui/analog.js"] = (() => {
+/**
+ * The mouse on the scene: whether the button is held, and where. What the place means is up to the simulator: it is where
+ * the rider's chest should go. Plain numbers, no DOM. CSS px.
+ */
+class Pointer {
+  constructor() { this.active = false; this.on = false; this.x = this.y = 0; } // on: the last thing used to ride was the mouse
+  press(x, y) { this.active = this.on = true; this.x = x; this.y = y; }
+  move(x, y) { this.x = x; this.y = y; }
+  release() { this.active = false; }
+}
+
+return { Pointer };
+})();
+M["src/ui/tilt.js"] = (() => {
+/**
+ * The phone as the control: how it is tilted says where the rider's chest should go. The browser works the tilt out of
+ * the gyroscope and the accelerometer together; a shove upwards is read from the accelerometer alone.
+ *
+ * Right side down: ahead. Left side down: back. Top edge away: he bends his knees. A quick jerk back, or a shove up: jump.
+ * All of it counts from the way the phone was held when the ride began.
+ */
+const RAD = Math.PI / 180;
+const TILT = {
+  still: 1.5 * RAD, lean: 1.1, far: 0.6,   // sideways: ignored up to, m per rad, at most m
+  calm: 5 * RAD, bend: 1.2, low: 0.36,     // knees: the same; high: how far above his chest a jerk back can point
+  high: 0.4, shove: 8, hold: 0.25,         // shove: m/s2 upwards that makes a jump, hold: for how long, s
+  jerk: 100 * RAD, over: 3 * RAD, span: 60, // jerk back: rad/s, measured over span ms, and going past standing by this much
+  wait: 1500,                              // no news from the sensors for this long, ms: there are none
+};
+
+/** The way up, seen from the screen: x to its right, y to its top, z out of it. angle: how far the picture is turned, deg. */
+function upOnScreen({ beta, gamma }, angle = 0) {
+  const b = beta * RAD, c = gamma * RAD, a = angle * RAD;
+  const x = -Math.cos(b) * Math.sin(c), y = Math.sin(b), z = Math.cos(b) * Math.cos(c);
+  return { x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a), z };
+}
+
+/** Sideways and forward tilt of the phone, rad. Works held flat as well as upright. */
+const angles = (up) => ({ side: -Math.asin(Math.max(-1, Math.min(1, up.x))), pitch: Math.atan2(up.y, up.z) });
+
+const past = (v, dead) => Math.sign(v) * Math.max(0, Math.abs(v) - dead);
+const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Where the chest should go, m from standing. from: the angles at the start, now: the present ones. */
+function chestFor(now, from) {
+  const x = past(now.side - from.side, TILT.still) * TILT.lean, y = past(turn(now.pitch - from.pitch), TILT.calm) * TILT.bend;
+  return { x: Math.max(-TILT.far, Math.min(TILT.far, x)), y: Math.max(-TILT.low, Math.min(TILT.high, y)) };
+}
+
+/** Is this a jerk back? trail: the last pitches from standing, [{ t, pitch }], t in ms, the newest last. */
+function jerked(trail) {
+  const b = trail.at(-1), a = trail.find((p) => b.t - p.t <= TILT.span * 1.5);
+  return !!a && b.t - a.t >= TILT.span / 2 && b.pitch > TILT.over && (b.pitch - a.pitch) / (b.t - a.t) * 1000 > TILT.jerk;
+}
+
+/** How hard the phone is shoved upwards, m/s2. Browsers disagree on the sign of the acceleration; gravity tells which one this is. */
+function shoveUp({ acceleration: a, accelerationIncludingGravity: g }, orientation) {
+  if (a?.x == null || g?.x == null || !orientation) return 0;
+  const u = upOnScreen(orientation), dot = (p) => p.x * u.x + p.y * u.y + p.z * u.z;
+  return dot(a) * Math.sign(dot({ x: g.x - a.x, y: g.y - a.y, z: g.z - a.z }));
+}
+
+/** Listens to the sensors while it is on. */
+class Tilt {
+  constructor(onChange = () => {}) {
+    this.on = false; this.from = null; this.last = null; this.jumpUntil = 0; this.trail = []; this.turned = null; this.onChange = onChange;
+    this.look = (e) => { if (e.beta != null && e.gamma != null) this.last = { beta: e.beta, gamma: e.gamma }; };
+    this.feel = (e) => { if (shoveUp(e, this.last) > TILT.shove) this.jumpUntil = performance.now() + TILT.hold * 1000; };
+    this.wake = () => { if (this.on && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (this.on) this.lock = l; else l.release(); }, () => {}); };
+  }
+
+  /** Call it from a tap: some phones ask the player for leave. Returns null, or why it does not work: 'secure', 'denied', 'none'. */
+  async start() {
+    if (!globalThis.isSecureContext) return 'secure';
+    if (!globalThis.DeviceOrientationEvent) return 'none';
+    try {
+      const asked = [globalThis.DeviceOrientationEvent, globalThis.DeviceMotionEvent].filter((E) => E?.requestPermission).map((E) => E.requestPermission());
+      if ((await Promise.all(asked)).some((r) => r !== 'granted')) return 'denied';
+    } catch { return 'denied'; }
+    this.last = null; this.center();
+    addEventListener('deviceorientation', this.look); addEventListener('devicemotion', this.feel);
+    for (const t0 = performance.now(); !this.last;) {
+      if (performance.now() - t0 > TILT.wait) { this.stop(); return 'none'; }
+      await new Promise((go) => setTimeout(go, 50));
+    }
+    this.on = true; document.addEventListener('visibilitychange', this.wake); this.wake(); // nobody touches the screen: keep it lit
+    this.onChange();
+    return null;
+  }
+
+  stop() {
+    this.on = false; this.last = null;
+    removeEventListener('deviceorientation', this.look); removeEventListener('devicemotion', this.feel); document.removeEventListener('visibilitychange', this.wake);
+    this.lock?.release(); this.lock = null; this.onChange();
+  }
+
+  /** The way he holds it now is standing. */
+  center() { this.from = null; this.jumpUntil = 0; this.trail = []; }
+
+  /** Where the chest should go, m from standing. */
+  read() {
+    const angle = globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0;
+    if (angle !== this.turned) { this.turned = angle; this.center(); } // the picture turned: start again from here
+    const now = angles(upOnScreen(this.last, angle)), p = chestFor(now, this.from ??= now), t = performance.now();
+    this.trail = this.trail.filter((q) => t - q.t < TILT.span * 2); this.trail.push({ t, pitch: turn(now.pitch - this.from.pitch) });
+    if (jerked(this.trail)) this.jumpUntil = t + TILT.hold * 1000;
+    if (t < this.jumpUntil) p.y = TILT.high;
+    return p;
+  }
+}
+
+return { TILT, upOnScreen, angles, chestFor, jerked, shoveUp, Tilt };
+})();
+M["src/ui/controls.js"] = (() => {
+const { Pointer } = M["src/ui/analog.js"];
+const { Tilt } = M["src/ui/tilt.js"];
+
 const KEYS = {
   ArrowRight: 'fwd', KeyD: 'fwd', ArrowLeft: 'back', KeyA: 'back', ShiftLeft: 'hard', ShiftRight: 'hard',
   ControlLeft: 'careful', ControlRight: 'careful',
@@ -4220,15 +4688,15 @@ const KEYS = {
 const ACTIONS = { KeyR: 'restart', KeyN: 'newseed', KeyC: 'continue', KeyP: 'pause', Escape: 'pause', KeyT: 'slow', KeyF: 'forces', KeyG: 'data' };
 const QUIET = new Set(['hard', 'careful']); // modifiers alone do not start the ride
 
-/** Keyboard and touch. onRide fires when a riding control is used, onAction for commands. */
-function bindControls({ onRide, onAction }) {
-  const held = new Set();
+/** Keyboard, mouse, touch and the tilt of a phone. onRide fires when a riding control is used, onAction for commands. */
+function bindControls({ scene, onRide, onAction, onTilt }) {
+  const held = new Set(), mouse = new Pointer(), tilt = new Tilt(() => onTilt(null));
   const typing = (e) => e.target.matches?.('input[type=text], input[type=range], select');
   addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.altKey) return;
     if (e.ctrlKey && !KEYS[e.code]) return; // Ctrl is careful; leave shortcuts like Ctrl+R to the browser
     if (e.code === 'Space' && e.target.matches?.('#setup *, #card *, #start *')) return; // let Space work the form
-    if (KEYS[e.code]) { e.preventDefault(); if (!e.repeat) { held.add(KEYS[e.code]); if (!QUIET.has(KEYS[e.code])) onRide(); } }
+    if (KEYS[e.code]) { e.preventDefault(); if (!e.repeat) { held.add(KEYS[e.code]); if (!QUIET.has(KEYS[e.code])) { if (!mouse.active) mouse.on = false; onRide(); } } }
     else if (ACTIONS[e.code] && !e.repeat) onAction(ACTIONS[e.code]);
     if (e.code === 'KeyC' && !e.repeat) onAction('continue'); // after a fall C still continues; continue() ignores a ride that is still going
   });
@@ -4237,29 +4705,57 @@ function bindControls({ onRide, onAction }) {
     if (held.has(KEYS[e.code])) e.preventDefault();
     held.delete(KEYS[e.code]);
   });
-  addEventListener('blur', () => held.clear());
+  addEventListener('blur', () => { held.clear(); mouse.release(); });
+  // Hold the mouse on the scene: his chest goes to the pointer. The drag goes on outside the window.
+  scene.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    e.preventDefault(); scene.setPointerCapture(e.pointerId);
+    mouse.press(e.clientX, e.clientY);
+    onRide();
+  });
+  scene.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') mouse.move(e.clientX, e.clientY); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) scene.addEventListener(t, (e) => { if (e.pointerType !== 'touch') mouse.release(); });
   for (const b of document.querySelectorAll('[data-hold]')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); held.add(b.dataset.hold); onRide(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => held.delete(b.dataset.hold));
   }
   for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { b.blur(); onAction(b.dataset.act); });
 
+  let asking = false;
+  document.querySelector('#tilt').addEventListener('click', async () => {
+    if (asking) return;
+    if (tilt.on) { tilt.stop(); return; }
+    asking = true; const why = await tilt.start(); asking = false;
+    if (why) onTilt(why); else onRide();
+  });
+
   const on = (k) => (held.has(k) ? 1 : 0);
+  /** With the tilt on, the buttons move the same pointer. */
+  const tilted = (stand) => {
+    const p = tilt.read(), push = on('fwd') - on('back');
+    if (push) p.x = push * 0.35;
+    if (on('crouch')) p.y = -0.34;
+    if (on('extend')) p.y = 0.4;
+    return { x: stand.x + p.x, y: stand.y + p.y };
+  };
   return {
-    /** Writes the current intent into the simulator's input object. */
-    read(input) {
+    mouse, tilt,
+    /** Writes the current intent into the simulator's input object. place(x, y): a point of the screen in metres from the anchor; stand: the chest of the standing rider. */
+    read(input, place, stand) {
       input.lean = on('fwd') - on('back');
       input.careful = held.has('careful');
       input.hard = held.has('hard') && !input.careful; // careful wins: the wheel stays inside its limit
       input.crouch = on('crouch');
       input.extend = held.has('extend');
+      input.chest = mouse.active ? place(mouse.x, mouse.y) : tilt.on ? tilted(stand) : null; // it replaces the lean, crouch and jump keys
+      if (input.chest) { input.lean = input.crouch = 0; input.extend = false; } // Shift and Ctrl still count
     },
   };
 }
 
 return { bindControls };
 })();
-M["src\\ui\\locales\\en.js"] = (() => {
+M["src/ui/locales/en.js"] = (() => {
 /** English strings. Other packs use the same keys; anything missing falls back here. */
 const en = {
   app: {
@@ -4300,12 +4796,19 @@ const en = {
     jump: 'Straighten the legs: jumps from a crouch, hold to ride on straight legs',
   },
   fall: { continue: 'Continue', again: 'Try again', newseed: 'New terrain', missions: 'All missions' },
-  touch: { back: 'Lean back', lean: 'Forward', careful: 'Careful', crouch: 'Crouch', jump: 'Jump' },
+  touch: { back: 'Lean back', lean: 'Forward', careful: 'Careful', crouch: 'Crouch', jump: 'Jump', tilt: 'Ride by tilting' },
+  tilt: {
+    on: 'Tilt right: go. Left: brake. Top edge away: crouch. A quick jerk back: jump. The way you hold the phone now is standing.',
+    secure: 'The phone gives its sensors only to pages opened over https.',
+    denied: 'The browser did not allow the motion sensors. Allow them for this page and try again.',
+    none: 'This device sends no motion data.',
+  },
   start: {
     title: 'Before you ride',
     tabRide: 'How to ride', tabScreen: 'Screen', tabMenu: 'Menu',
     lead: 'There is no throttle. The wheel balances itself. You go by leaning.',
     lean: 'Lean forward to go, lean back to brake. The normal lean is added on top of the lean that holds speed against air. Let go and the rider only leans enough to make up for drag. On a slope, keep the key held.',
+    mouse: 'Or hold the mouse button on the scene: his chest goes to the pointer and the body follows. Ahead of the wheel he speeds up, behind it he brakes, lower he bends his knees. A quick flick up, above his chest, is a jump. The faint outline shows how far he can go: it shrinks when the motor or the slope leaves less room. Let go and he holds his speed.',
     shift: 'Hold Shift to lean harder: you accelerate faster, and brake harder. A weak motor can run out of torque.',
     careful: 'Hold Ctrl to ride carefully: the rider leans slower and less, and bends his knees a little more, so bumps are softer. The wheel does not spin out on dirt or mud and does not overload on a slope. He also reacts sooner.',
     knees: 'Bend the knees for bumps, straighten them to jump from a crouch. Hold crouch to duck under signs and branches. C crouches too.',
@@ -4321,6 +4824,7 @@ const en = {
     zoom: 'The mouse wheel zooms the scene. Forces draws arrows for the pushes on the wheel and the rider.',
     fall: 'After a fall the panel says what happened. Continue (C) if he kept his feet, Try again (R), New terrain (N) in a free ride.',
     touch: 'On a phone, the buttons at the bottom make the rider lean back, lean forward, ride carefully, crouch and jump.',
+    tilt: 'Or press Ride by tilting and use the phone itself. Right side down to go, left side down to brake, top edge away from you to bend the knees, a quick jerk back or a shove up to jump. It counts from the way you hold the phone when the ride starts, so pause and go on to set it again. The buttons still work.',
     menuLead: 'Menu opens the mission list and the free-ride settings.',
     missions: 'Missions follow a commuter from the first metres to harder roads and better wheels. A locked mission opens when the one before it is done. On the card before a ride you can take any wheel he has already bought. A later road may not go on an earlier wheel: that is how each kind of wheel shows what it is for.',
     levels: 'Easy, Normal and Hard change how far ahead the rider looks by himself. Faster riding is up to you.',
@@ -4744,7 +5248,7 @@ en.cases = {};
 
 return { en };
 })();
-M["src\\ui\\locales\\ru.js"] = (() => {
+M["src/ui/locales/ru.js"] = (() => {
 /** Russian strings. Keys match `en`. */
 
 const FORMS = {
@@ -4852,12 +5356,19 @@ const ru = {
     jump: 'Выпрямить ноги: прыжок из приседа; держать, чтобы ехать на прямых ногах',
   },
   fall: { continue: 'Продолжить', again: 'Ещё раз', newseed: 'Новая местность', missions: 'Все миссии' },
-  touch: { back: 'Тормоз', lean: 'Вперёд', careful: 'Осторожно', crouch: 'Присед', jump: 'Прыжок' },
+  touch: { back: 'Тормоз', lean: 'Вперёд', careful: 'Осторожно', crouch: 'Присед', jump: 'Прыжок', tilt: 'Управлять наклоном' },
+  tilt: {
+    on: 'Наклон вправо: ехать. Влево: тормозить. Верхний край от себя: присесть. Рывок назад: прыжок. То, как вы держите телефон сейчас, считается стойкой.',
+    secure: 'Телефон даёт доступ к датчикам только страницам, открытым по https.',
+    denied: 'Браузер не разрешил датчики движения. Разрешите их для этой страницы и попробуйте снова.',
+    none: 'Это устройство не передаёт данные о движении.',
+  },
   start: {
     title: 'Перед поездкой',
     tabRide: 'Как ехать', tabScreen: 'Экран', tabMenu: 'Меню',
     lead: 'Газа нет. Колесо само держит равновесие. Ехать нужно наклоном.',
     lean: 'Наклон вперёд — ехать, наклон назад — тормозить. Обычный наклон добавляется сверх наклона, который держит скорость против воздуха. Отпустите клавиши — райдер наклоняется лишь настолько, чтобы покрыть сопротивление. На склоне клавишу нужно держать.',
+    mouse: 'Или зажмите кнопку мыши на сцене: грудь райдера тянется к указателю, а тело следует за ней. Впереди колеса он разгоняется, позади тормозит, ниже сгибает колени. Резкий рывок вверх, выше груди, — прыжок. Бледный контур показывает, куда он может дотянуться: он сужается, когда мотор или склон оставляют меньше запаса. Отпустите кнопку, и он держит скорость.',
     shift: 'Shift — сильнее наклон: быстрее разгон и жёстче тормоз. Слабому мотору может не хватить момента.',
     careful: 'Держите Ctrl, чтобы ехать осторожно: райдер наклоняется медленнее и на меньший угол и чуть сильнее сгибает колени, поэтому кочки мягче. Колесо не буксует на грунте и грязи и не перегружается на склоне. Реагирует он при этом раньше.',
     knees: 'Согните колени на кочках, выпрямите для прыжка из приседа. Держите присед, чтобы пройти под знаком или веткой. C тоже приседает.',
@@ -4873,6 +5384,7 @@ const ru = {
     zoom: 'Колесо мыши приближает сцену. Кнопка «Силы» рисует стрелки сил, действующих на колесо и райдера.',
     fall: 'После падения панель говорит, что случилось. Продолжить (C), если устоял на ногах, Ещё раз (R), Новая местность (N) в свободной езде.',
     touch: 'На телефоне кнопки внизу заставляют райдера наклониться назад и вперёд, ехать осторожно, присесть и прыгнуть.',
+    tilt: 'Или нажмите «Управлять наклоном» и рулите самим телефоном. Правый край вниз: ехать, левый край вниз: тормозить, верхний край от себя: согнуть колени, быстрый рывок назад или толчок вверх: прыжок. Отсчёт идёт от того, как вы держите телефон в начале поездки: чтобы задать его заново, поставьте паузу и продолжите. Кнопки тоже работают.',
     menuLead: 'Меню открывает список миссий и настройки свободной езды.',
     missions: 'Миссии ведут курьера от первых метров к более трудным дорогам и лучшим колёсам. Закрытая миссия открывается, когда пройдена предыдущая. На карточке перед поездкой можно взять любое уже купленное колесо. Поздняя дорога на раннем колесе может не пройтись: так видно, зачем нужен каждый тип.',
     levels: 'Легко, Обычный и Сложно меняют, как далеко райдер смотрит сам. Если ехать быстрее, справляться придётся вам.',
@@ -5309,9 +5821,9 @@ ru.cases = {
 
 return { ru };
 })();
-M["src\\ui\\i18n.js"] = (() => {
-const { en } = M["src\\ui\\locales\\en.js"];
-const { ru } = M["src\\ui\\locales\\ru.js"];
+M["src/ui/i18n.js"] = (() => {
+const { en } = M["src/ui/locales/en.js"];
+const { ru } = M["src/ui/locales/ru.js"];
 
 /**
  * Language packs. To add a language, write a pack with the same keys as `en`
@@ -5443,12 +5955,12 @@ if (globalThis.document) applyDom();
 
 return { PACKS, LANGS, getLang, onLang, setLang, t, mt, has, list, say, surfaceName, applyDom };
 })();
-M["src\\ui\\settings.js"] = (() => {
-const { skillsOf } = M["src\\sim\\judgement.js"];
-const { motorLimits } = M["src\\sim\\motor.js"];
-const { get, set } = M["src\\sim\\presets.js"];
-const { configure, defaults, derive, GROUNDS, PLACES, SURFACES, SUSPENSIONS, TIMES, TREADS, WEATHERS } = M["src\\sim\\config.js"];
-const { t } = M["src\\ui\\i18n.js"];
+M["src/ui/settings.js"] = (() => {
+const { skillsOf } = M["src/sim/judgement.js"];
+const { motorLimits } = M["src/sim/motor.js"];
+const { get, set } = M["src/sim/presets.js"];
+const { configure, defaults, derive, GROUNDS, PLACES, SURFACES, SUSPENSIONS, TIMES, TREADS, WEATHERS } = M["src/sim/config.js"];
+const { t } = M["src/ui/i18n.js"];
 
 /**
  * Every player-facing setting. `path` points into the config; `live` ones act at once,
@@ -5593,10 +6105,10 @@ function fromQuery(text) {
 
 return { GROUPS, toQuery, fromQuery };
 })();
-M["src\\ui\\panel.js"] = (() => {
-const { applyPreset, currentPreset, get, PRESETS, set } = M["src\\sim\\presets.js"];
-const { t } = M["src\\ui\\i18n.js"];
-const { GROUPS } = M["src\\ui\\settings.js"];
+M["src/ui/panel.js"] = (() => {
+const { applyPreset, currentPreset, get, PRESETS, set } = M["src/sim/presets.js"];
+const { t } = M["src/ui/i18n.js"];
+const { GROUPS } = M["src/ui/settings.js"];
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -5654,8 +6166,8 @@ function buildPanel(root, cfg, onChange, onPreset) {
 
 return { randomSeed, buildPanel };
 })();
-M["src\\ui\\scenery.js"] = (() => {
-const { noise1 } = M["src\\sim\\random.js"];
+M["src/ui/scenery.js"] = (() => {
+const { noise1 } = M["src/sim/random.js"];
 
 /** Sky, distant and near colours and the strip of ground behind the road, by time of day. */
 const TIME = {
@@ -5914,9 +6426,9 @@ class Scenery {
 
 return { Scenery };
 })();
-M["src\\ui\\render.js"] = (() => {
-const { t } = M["src\\ui\\i18n.js"];
-const { Scenery } = M["src\\ui\\scenery.js"];
+M["src/ui/render.js"] = (() => {
+const { t } = M["src/ui/i18n.js"];
+const { Scenery } = M["src/ui/scenery.js"];
 
 const C = {
   post: '#53646f',
@@ -5926,10 +6438,14 @@ const C = {
   shoe: '#20262b', helmet: '#f6f4ec', force: '#0b7a75', com: '#111',
 };
 
+const MOUSE = { x: 0.36, y: 0.74, far: 1.25 }; // with the mouse: where the anchor stays, as a share of the screen, and how much further off the camera is
+
 /** Draws the scene with circles, capsules and polygons. World metres in, y up. */
 class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.g = canvas.getContext('2d');
+    this.floor = null; this.mid = 0.55; // floor: top of what covers the bottom of the screen, px; mid: height of the middle of the view, as a share of the screen
+    this.mouse = null; this.mix = 0; // the mouse, and how far the camera has gone over to it, 0..1
     this.cx = 0; this.cy = 0.9; this.zoom = 1; this.forces = false; this.goal = null; this.scenery = new Scenery();
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -5952,19 +6468,33 @@ class Renderer {
     const { g, w, h } = this;
     const v = sim.fallen ? 0 : sim.speed;
     const follow = sim.fallen ? sim.rider.torso : sim.wheel;
-    const scale = this.scale = Math.min(w / 7, h / 3.6) * this.zoom / (1 + Math.min(0.5, Math.abs(v) * 0.022));
+    // Riding with the mouse, the anchor stays put on the screen and the zoom does not follow the speed, so a pointer at rest
+    // is a rider at rest. With the keys the camera looks ahead and backs off.
+    this.mix = Math.min(1, Math.max(0, this.mix + (this.mouse?.on && !sim.fallen ? 1 : -1) * dt / 0.4));
+    const m = this.mix * this.mix * (3 - 2 * this.mix), blend = (a, b) => a + (b - a) * m;
+    const scale = this.scale = Math.min(w / 7, h / 3.6) * this.zoom / blend(1 + Math.min(0.5, Math.abs(v) * 0.022), MOUSE.far);
+    // The ground under the wheel stays above a panel at the bottom.
+    const floor = this.floor ?? h, to = Math.max(0.2, Math.min(0.55, (floor - 45 - 0.62 * scale) / h));
+    this.mid += (to - this.mid) * Math.min(1, dt * 6);
     // The wheel is an anchor; the camera leads it a little and smooths the height.
     this.lead = (this.lead ?? 0) + (v * 0.07 - (this.lead ?? 0)) * Math.min(1, dt * 2);
     this.cx = sim.fallen ? this.cx + (follow.x - this.cx) * Math.min(1, dt * 4) : follow.x + this.lead;
     this.cy += ((sim.fallen ? follow.y + 0.4 : follow.y + 0.62) - this.cy) * Math.min(1, dt * 6);
 
+    const own = { x: this.cx, y: this.cy }; // where the camera of the keys is
+    if (m > 0) {
+      const at = { x: sim.wheel.x, y: sim.groundAt() }; // the anchor
+      this.cx = blend(this.cx, at.x + (0.44 - MOUSE.x) * w / scale);
+      this.cy = blend(this.cy, at.y + (Math.min(MOUSE.y, (floor - 45) / h) - this.mid) * h / scale);
+    }
+    this.at = { x: w * 0.44 + (sim.wheel.x - this.cx) * scale, y: h * this.mid - (sim.groundAt() - this.cy) * scale };
     g.setTransform(this.d, 0, 0, this.d, 0, 0);
     const { scene } = sim.cfg;
     this.scenery.back(g, w, h, this.cx, scene, sim.cfg.terrain.snow);
     const s = scale * this.d;
-    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * 0.55 + this.cy * scale) * this.d);
+    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * this.mid + this.cy * scale) * this.d);
     g.lineCap = g.lineJoin = 'round';
-    const x0 = this.cx - w * 0.44 / scale - 0.5, x1 = this.cx + w * 0.56 / scale + 0.5, y0 = this.cy - h * 0.45 / scale - 0.5;
+    const x0 = this.cx - w * 0.44 / scale - 0.5, x1 = this.cx + w * 0.56 / scale + 0.5, y0 = this.cy - h * (1 - this.mid) / scale - 0.5;
     this.#posts(sim, x0, x1);
     this.#slopes(sim.terrain, x0, x1);
     if (this.goal !== null && this.goal > x0 - 2 && this.goal < x1 + 2) this.#finish(sim.terrain);
@@ -5976,9 +6506,32 @@ class Renderer {
     this.#overhead(sim.terrain, x0, x1, true);
     g.setTransform(this.d, 0, 0, this.d, 0, 0);
     const lamp = sim.chassis.toWorld(sim.cfg.wheel.radius, sim.cfg.euc.top * 0.5);
-    this.scenery.front(g, w, h, sim.t, this.cx, scene, { x: w * 0.44 + (lamp.x - this.cx) * scale, y: h * 0.55 - (lamp.y - this.cy) * scale, a: -sim.chassis.a }, h * 0.55 - (sim.terrain.height(this.cx) - this.cy) * scale);
-    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * 0.55 + this.cy * scale) * this.d);
+    this.scenery.front(g, w, h, sim.t, this.cx, scene, { x: w * 0.44 + (lamp.x - this.cx) * scale, y: h * this.mid - (lamp.y - this.cy) * scale, a: -sim.chassis.a }, h * this.mid - (sim.terrain.height(this.cx) - this.cy) * scale);
+    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * this.mid + this.cy * scale) * this.d);
     if (this.forces) this.#overlay(sim);
+    if (this.steered && sim.input.chest && !sim.fallen) this.#aim(sim);
+    if (!sim.fallen) { this.cx = own.x; this.cy = own.y; }
+  }
+
+  /** A point of the screen in metres from the anchor. */
+  fromAnchor(x, y) { return { x: (x - this.at.x) / this.scale, y: (this.at.y - y) / this.scale }; }
+
+  /** While the mouse is held or the phone steers: the anchor on the ground, where his chest can go, the line to the pointer, and a ring on the chest that follows it. */
+  #aim(sim) {
+    const { g, at, scale } = this, P = { x: at.x + sim.input.chest.x * scale, y: at.y - sim.input.chest.y * scale };
+    const H = sim.rider.held, x = this.w * 0.44 + (H.x - this.cx) * scale, y = this.h * this.mid - (H.y - this.cy) * scale;
+    g.setTransform(this.d, 0, 0, this.d, 0, 0);
+    const both = (draw, width) => { for (const [color, more] of [['#fff', 1.5], [C.force, 0]]) { g.strokeStyle = color; g.lineWidth = width + more; g.beginPath(); draw(); g.stroke(); } };
+    // Where his chest can go.
+    g.beginPath(); sim.zone().forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](at.x + p.x * scale, at.y - p.y * scale)); g.closePath();
+    g.globalAlpha = 0.1; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 0.28; g.strokeStyle = C.force; g.lineWidth = 1; g.stroke();
+    // Balance: from the standing chest straight down. On this line he neither gains nor loses speed.
+    const sx = at.x + sim.stand.x * scale, sy = at.y - sim.stand.y * scale;
+    g.globalAlpha = 0.18; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy + sim.tuck * scale); g.stroke();
+    g.globalAlpha = 0.16; g.setLineDash([6, 8]); both(() => { g.moveTo(at.x, at.y); g.lineTo(P.x, P.y); }, 1.5); g.setLineDash([]);
+    g.globalAlpha = 0.28; both(() => g.arc(P.x, P.y, 9, 0, 7), 2); both(() => g.arc(x, y, 0.07 * scale, 0, 7), 2);
+    both(() => { g.moveTo(at.x - 9, at.y + 14); g.lineTo(at.x, at.y + 2); g.lineTo(at.x + 9, at.y + 14); g.closePath(); }, 2);
+    g.globalAlpha = 1;
   }
 
   #line(color, width, ...pts) {
@@ -6275,17 +6828,18 @@ class Renderer {
 
 /** Rolling strip chart of the last 8 seconds. */
 class Traces {
-  constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.clear(); }
+  constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.cols = 1; this.clear(); }
   clear() { this.data = []; }
   push(m) { this.data.push(m); while (this.data.length && m.t - this.data[0].t > 8) this.data.shift(); }
 
   draw() {
-    const d = Math.min(2, devicePixelRatio || 1), { canvas, g } = this, w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w) return;
-    if (canvas.width !== w * d) { canvas.width = w * d; canvas.height = h * d; }
+    const d = Math.min(2, devicePixelRatio || 1), { canvas, g, cols } = this, wide = canvas.clientWidth, h = canvas.clientHeight, gap = cols > 1 ? 8 : 0, w = (wide - gap * (cols - 1)) / cols;
+    if (!wide) return;
+    const pw = Math.round(wide * d), ph = Math.round(h * d);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
     g.setTransform(d, 0, 0, d, 0, 0);
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(246,244,236,.93)'; g.fillRect(0, 0, w, h);
+    g.clearRect(0, 0, wide, h);
+    g.fillStyle = 'rgba(246,244,236,.93)'; for (let c = 0; c < cols; c++) g.fillRect(c * (w + gap), 0, w, h);
     const t1 = this.data.at(-1)?.t ?? 0, rows = [
       ['lean', (m) => m.lean * 57.3, 30, 'unit.deg', '#2d4a66'],
       ['pitch', (m) => m.pitch * 57.3, 12, 'unit.deg', '#111', (m) => m.axleAngle * 57.3],
@@ -6296,7 +6850,8 @@ class Traces {
     ];
     rows.forEach(([key, f, max, unit, color, under], i) => {
       const name = t(`chart.${key}`);
-      const rh = h / rows.length, mid = rh * (i + 0.5);
+      const rh = h / rows.length * cols, row = Math.floor(i / cols), mid = rh * (row + 0.5);
+      g.save(); g.translate((i % cols) * (w + gap), 0); g.beginPath(); g.rect(0, rh * row, w, rh); g.clip();
       g.strokeStyle = '#cfd3cc'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
       const plot = (fn, c, lw) => {
         g.strokeStyle = c; g.lineWidth = lw; g.beginPath();
@@ -6306,19 +6861,23 @@ class Traces {
       if (under) plot(under, '#c99a2e', 1.4);
       plot(f, color, 1.6);
       const m = this.data.at(-1);
-      g.fillStyle = color; g.font = '600 12px system-ui, sans-serif';
+      g.fillStyle = color; g.font = `600 ${cols > 1 ? 11 : 12}px system-ui, sans-serif`;
       const val = !m ? '' : key === 'susp' ? `${(m.suspension * 1000).toFixed(0)}${t('unit.mm')}` : f(m).toFixed(key === 'sensor' ? 1 : 0) + (unit ? t(unit) : '');
-      g.fillText(`${name} ${val}`, 8, rh * i + 14);
-      if (under && m) { const x = 14 + g.measureText(`${name} ${val}`).width; g.fillStyle = '#8a6413'; g.fillText(`${t('chart.axle')} ${under(m).toFixed(1)}${t('unit.deg')}`, x, rh * i + 14); }
+      const left = cols > 1 ? 4 : 8, base = rh * row + (cols > 1 ? 11 : 14);
+      // A long name is squeezed rather than cut off.
+      const second = under && m ? `${t('chart.axle')} ${under(m).toFixed(1)}${t('unit.deg')}` : '', room = w - 2 * left - (second ? g.measureText(second).width + 6 : 0);
+      g.fillText(`${name} ${val}`, left, base, room);
+      if (second) { const x = left + 6 + Math.min(room, g.measureText(`${name} ${val}`).width); g.fillStyle = '#8a6413'; g.fillText(second, x, base); }
+      g.restore();
     });
   }
 }
 
 return { Renderer, Traces };
 })();
-M["src\\ui\\story.js"] = (() => {
-const { CHAPTERS, LEVELS, levelOf, MISSIONS } = M["src\\game\\missions.js"];
-const { getLang, has, t } = M["src\\ui\\i18n.js"];
+M["src/ui/story.js"] = (() => {
+const { CHAPTERS, LEVELS, levelOf, MISSIONS } = M["src/game/missions.js"];
+const { getLang, has, t } = M["src/ui/i18n.js"];
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -6411,17 +6970,17 @@ function doneCard(root, m, { time, falls: fell }, result, tries, following, act)
 
 return { clock, titleOf, buildMissions, introCard, doneCard };
 })();
-M["src\\ui\\main.js"] = (() => {
-const { MISSIONS, MissionRun, missionConfig, ownedWheels } = M["src\\game\\missions.js"];
-const { Progress } = M["src\\game\\progress.js"];
-const { set } = M["src\\sim\\presets.js"];
-const { Simulator } = M["src\\sim\\simulator.js"];
-const { bindControls } = M["src\\ui\\controls.js"];
-const { applyDom, getLang, has, LANGS, list, onLang, say, setLang, surfaceName, t } = M["src\\ui\\i18n.js"];
-const { buildPanel, randomSeed } = M["src\\ui\\panel.js"];
-const { Renderer, Traces } = M["src\\ui\\render.js"];
-const { fromQuery, toQuery } = M["src\\ui\\settings.js"];
-const { buildMissions, clock, doneCard, introCard, titleOf } = M["src\\ui\\story.js"];
+M["src/ui/main.js"] = (() => {
+const { MISSIONS, MissionRun, missionConfig, ownedWheels } = M["src/game/missions.js"];
+const { Progress } = M["src/game/progress.js"];
+const { set } = M["src/sim/presets.js"];
+const { Simulator } = M["src/sim/simulator.js"];
+const { bindControls } = M["src/ui/controls.js"];
+const { applyDom, getLang, has, LANGS, list, onLang, say, setLang, surfaceName, t } = M["src/ui/i18n.js"];
+const { buildPanel, randomSeed } = M["src/ui/panel.js"];
+const { Renderer, Traces } = M["src/ui/render.js"];
+const { fromQuery, toQuery } = M["src/ui/settings.js"];
+const { buildMissions, clock, doneCard, introCard, titleOf } = M["src/ui/story.js"];
 
 const $ = (s) => document.querySelector(s);
 const cfg = fromQuery(location.hash.slice(1)); // the free ride
@@ -6432,6 +6991,14 @@ const progress = new Progress(storage, MISSIONS);
 const START = 'eucsy.start.v1';
 
 const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
+// On an upright phone the ride data is a panel at the bottom, and the view makes room for it.
+const upright = matchMedia('(orientation: portrait) and (max-width: 760px)'), room = () => {
+  const panel = $('#gauges'), charts = $('#traces'), inside = upright.matches;
+  if (inside !== panel.contains(charts)) { if (inside) panel.insertBefore(charts, $('#load')); else $('#chrome').after(charts); }
+  traces.cols = inside ? 2 : 1;
+  view.floor = inside ? panel.getBoundingClientRect().top : null;
+};
+new ResizeObserver(room).observe($('#gauges')); room(); addEventListener('resize', room); upright.addEventListener('change', room);
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
 let rideWheel = null; // the preset chosen on the mission card
@@ -6568,7 +7135,7 @@ const actions = {
   setup() { if (starting) return; panelOpen($('#setup').classList.contains('closed')); },
   missions() { $('#card').hidden = true; panelOpen(true, 'missions'); },
   free() { if (mission) { mission = null; newRide(); } panelOpen(true, 'free'); },
-  restart() { if (starting) return; newRide(); panelOpen(false); },
+  restart() { if (starting) return; controls.tilt.center(); newRide(); panelOpen(false); },
   /** He kept his feet: he picks up the wheel and rides on from there. */
   continue() {
     if (!sim.canContinue || run?.over) return;
@@ -6584,7 +7151,18 @@ const actions = {
   howto() { showStart(); },
   begin() { hideStart(); },
 };
+/** The tilt button, and for a few seconds why it does not work. */
+function showTilt(why) {
+  const b = $('#tilt'), note = $('#tilt-note'), on = controls.tilt.on;
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  const key = why ?? (on ? 'on' : null);
+  note.hidden = !key; if (!key) return;
+  note.textContent = t(`tilt.${key}`);
+  clearTimeout(showTilt.timer); showTilt.timer = setTimeout(() => { note.hidden = true; }, 7000);
+}
 const controls = bindControls({
+  scene: $('#scene'),
+  onTilt: showTilt,
   onAction: (a) => actions[a](),
   onRide() { if (starting || run?.over) return; $('#card').hidden = true; panelOpen(false); paused = false; document.activeElement?.blur?.(); },
 });
@@ -6685,8 +7263,8 @@ function hud() {
 
 /** Advance the fixed-step simulation by some wall-clock time. */
 function advance(seconds) {
-  controls.read(sim.input);
-  if (run?.over) Object.assign(sim.input, { lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
+  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim.stand);
+  if (run?.over) Object.assign(sim.input, { chest: null, lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
   owed = Math.min(owed + seconds, 0.05); // a slow computer slows the ride instead of jumping
   while (owed >= sim.cfg.dt) {
     sim.step(); owed -= sim.cfg.dt;
@@ -6701,8 +7279,9 @@ function advance(seconds) {
 let last = performance.now(), owed = 0;
 function frame(now) {
   const real = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (paused || waiting() || sim.fallen) controls.tilt.center(); // the way the phone is held when the ride goes on is standing
   if (!paused && !waiting()) advance(real * (slow ? 0.2 : 1));
-  view.draw(sim, real); traces.draw(); hud();
+  view.mouse = controls.mouse; view.steered = controls.mouse.active || controls.tilt.on; view.draw(sim, real); traces.draw(); hud();
   requestAnimationFrame(frame);
 }
 

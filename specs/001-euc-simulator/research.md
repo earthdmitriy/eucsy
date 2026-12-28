@@ -51,11 +51,8 @@
   Defaults: 126 V, 220 A, 0.16 ohm, giving a 90 km/h natural limit and 277 N·m. These are estimates.
 - **Speed trigger**: pedals start to rise at 70% of the natural limit and are fully up (9°) at 82%.
 - **Torque trigger**: 75% of the torque available at the current speed, averaged over 0.25 s so that bumps and launches do not count. Braking does not count.
-- **Heeding the pedals**: from about 1° of rise the rider stops asking for more speed. He eases his lean until the pedals rest at 2.3°
-  and holds the speed that goes with it. If they rise further he goes slower, if they drop he creeps up again.
-- He shifts his weight calmly, 0.25 rad/s. Easing off quickly made things worse: the wheel has to surge forward under him,
-  which takes the very torque that is missing. On a small 2.8 kW wheel, calm easing cut the overshoot from 9° to 3°.
-- Shift ignores this and resists most of the rise, so it goes faster and can overrun the motor.
+- **Raised pedals**: the rise is a warning that speed or torque is at the limit. With the keys the rider eases off and holds the speed that goes with it, unless Shift is held.
+- Shift still asks for the harder lean.
 - Raising the pedals itself needs torque. A rider who keeps leaning into a motor that is far too weak will still fall.
 
 | Motor | Natural limit | Held at normal lean |
@@ -80,7 +77,7 @@ stiff by geometry, and a kerb at speed is over in about 30 ms. Softer muscles di
 
 ## Pads and feet
 
-- **Front pad**: 17° forward, 90 mm ahead of the standing shin by default. It takes load in a hard lean, which builds up slowly so that the shins arrive before the balance is lost.
+- **Front pad**: 17° forward, 90 mm ahead of the standing shin by default. It takes load in a hard lean, which builds up slowly so that the shins arrive before the balance is lost. The gap also leaves room for a deep crouch, so the knees can go toward the toes and the head can drop over the feet.
 - **Ankle pad**: a wedge in front of the ankle with its face pointing down and back, 3 mm clear when standing. Lifting the feet lifts
   the wheel: it leaves the ground by about 7 cm with the pads and 4 cm without, and the soles stay within 2 cm of the pedals.
 - **Ankle torque** is limited to what the foot can carry between heel and toes. Without this limit the foot tipped up and the rider got stuck leaning back.
@@ -88,17 +85,21 @@ stiff by geometry, and a kerb at speed is over in about 30 ms. Softer muscles di
 
 ## Jump and crouch
 
-- Phases: finish sinking, push off, carry the wheel up, reach for the ground, soak up the landing, stand up.
-- On landing the knees act as dampers. Before, they acted as springs and threw the rider into a second jump as high as the first.
+- With the keys a crouch has phases: load, push, carry, reach, absorb, stand. With the mouse there are none: the pointer holds the chest and inverse kinematics finds the pose, see [One Pointer](../003-analog-controls/research.md).
+- A jump is a quick straighten from a crouch: the legs push, the feet stay on the pedals, and the wheel leaves with him.
+- In the air a crouch pulls the wheel up: the bent legs and the squeeze lift the shell toward the body.
+- On landing the knees act as dampers under the hit. Before, they acted as springs and threw the rider into a second jump as high as the first.
 - The legs squeeze the shell during a crouch or jump, so the body can drop faster than it would fall while the feet stay put: 20 cm down in 0.24 s, before 0.37 s.
 - **Keeping speed**: the motor used to spin the wheel up during the push-off, so the wheel left the ground faster than the rider, ran ahead in the air, and he landed leaning back 13° and braked. He now pushes with the weight on the heels and steers by speed, not position. At 17 km/h the dip is about 2%, before 16%.
-- The balance reflex is off from push-off to landing. It used to take a hop for a loss of balance.
-- **Height**: the legs used to start pulling the wheel up after 0.11 s, while the knees were still bent 45°, so the city wheel rose 4 cm and the body straightened after landing. Now he pushes until the wheel leaves the ground (knees about 20°), tucks with the knees while the body stays up, and reaches down before landing. Every preset clears 10 cm.
+- The balance reflex is off while the tyre is off the ground. It used to take a hop for a loss of balance.
+- Every preset clears 10 cm.
 - The effort grows with wheel weight, and is lower on rigid wheels. In the air the legs hold the shell level.
 - In a crouch the arms reach forward, which keeps the weight over the feet while the hips go back. The soles stay flat.
 - Checked over 120 combinations of crouch time, key press, speed and suspension: always one take-off, soles at most 2.5 cm off the pedals. On the light 14″ wheel the hard tyre skips once or twice after landing.
 
 ## Awareness and experience
+
+What he sees ahead limits the lean, bends his knees, makes him duck and hop. With the mouse held it only takes back a lean forward.
 
 20 rough rides per wheel and rider (roughness 0.3 and 0.6, dirt and sand, 40 s each). Falls:
 
@@ -166,6 +167,7 @@ stiff by geometry, and a kerb at speed is over in about 30 ms. Softer muscles di
   is carried high with a folded knee, or it lands behind and pushes the runner forward.
 - **Falling body**: he also reacts when his own lean runs 8° past what he meant, and jumps at 17°, since on ice the body goes over while the pedals still look level.
 - **Run**: the standing leg turns a wanted ground push into joint torques; the feet are placed ahead to brake.
+- **Slopes**: with nearly straight legs the lower foot did not reach the ground in time, so every step ended lower than the last and he walked backwards down the hill for ever. Nearly stopped on a slope he now bends his knees more, and the outside hand that steadies him holds him there.
   Gait constants came from an automated search over simulated falls.
 - **Outside help**: with joint torques alone, clean exits worked up to 25 km/h, but only about half of the exits from a tipping wheel did.
   So the body is steadied from outside: fully up to 25 km/h, fading to nothing at 31 km/h.

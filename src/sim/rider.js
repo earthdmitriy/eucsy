@@ -22,7 +22,9 @@ const SEG = {
 /** Leaning back: how far the trunk folds, rad; how fast it goes down and comes up, rad/s; how far back the hands fly, rad; and how little he may still lean forward, rad, before he starts. */
 const FOLD = { hips: 0.3, down: 4, up: 1.5, hands: 1, from: 0.08 };
 const ANKLE_H = 0.07;
-const ANKLE_X = -0.055; // ankle sits behind the axle so the foot is centred on it
+const ZED = 1.5;    // steered by the pointer, the trunk tilts this much for every rad of the shin: that leaves one pose for each place of the chest
+const CHEST = 0.7;  // the point the pointer holds, as a share of the trunk from the hips
+export const ANKLE_X = -0.055; // ankle sits behind the axle so the foot is centred on it
 
 /** How far the arms swing forward for a given crouch, rad. */
 const armReach = (c) => 1.3 * Math.max(0, c - 0.1);
@@ -216,6 +218,7 @@ export class Rider {
       // runs from axle to centre of mass, and its distance from the knee sets the torque.
       const hold = 0.5 * upper * g * (ANKLE_X + Math.sin(p.shin) * this.len.shin - Math.tan(this.leanTarget) * (ANKLE_H + Math.cos(p.shin) * this.len.shin));
       const knee = power > 1 ? power * 2.4 : 1 + 1.4 * Math.max(0, this.crouch - 0.1) + 3 * this.straight; // hop hard, brace when low, lock when straight
+      l.knee.rate = l.hip.rate = 0;
       l.knee.gain = knee;
       // Posture is corrected slowly, so the average bend holds while quick hits still flex the knee.
       const bend = l.thigh.a - l.shin.a;
@@ -250,6 +253,94 @@ export class Rider {
         a.elbow.target = 0.35 + 0.5 * this.crouch;
       }
     }
+  }
+
+  /** From the hips to the chest for a trunk tilt b. */
+  #trunk(b) { const d = this.len.torso * CHEST; return { x: Math.sin(b) * d, y: Math.cos(b) * d }; }
+  /** The chest, the point that the pointer holds, in the world. */
+  get held() { const t = this.torso; return t.toWorld(0, t.lo + this.len.torso * CHEST); }
+
+  /** Knee forward, hips back: thigh and trunk for a given shin and the chest at (x, y) from the ankle. */
+  #two(shin, x, y) {
+    const l = this.len, dx = x - Math.sin(shin) * l.shin, dy = y - Math.cos(shin) * l.shin, D = Math.hypot(dx, dy), A = Math.atan2(dx, dy);
+    let b = 0.2, thigh = 0;
+    for (let i = 0; i < 4; i++) {
+      const e = this.#trunk(b), T = Math.hypot(e.x, e.y), off = b - Math.atan2(e.x, e.y), d = clamp(D, Math.abs(T - l.thigh) + 0.02, 0.9985 * (T + l.thigh));
+      thigh = A - Math.acos(clamp((d * d + l.thigh ** 2 - T * T) / (2 * d * l.thigh), -1, 1));
+      b = A + Math.acos(clamp((d * d + T * T - l.thigh ** 2) / (2 * d * T), -1, 1)) + off;
+    }
+    return { shin, thigh, torso: b };
+  }
+
+  /** The one pose with the ankles in place and the chest at (x, y) from them. */
+  zed(x, y) {
+    const N = this.rest ??= this.#solvePose(0.1, 0), f = (s) => this.#two(s, x, y).torso - N.torso - ZED * (s - N.shin);
+    let lo = -0.14, hi = 0.42;
+    if (f(lo) <= 0) hi = lo; else if (f(hi) >= 0) lo = hi;
+    for (let i = 0; i < 14 && hi > lo; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
+    const p = this.#two((lo + hi) / 2, x, y), c = this.#com(p.shin, p.thigh, p.torso, 0.3);
+    p.high = c.y; p.lean = Math.atan2(c.x + ANKLE_X, c.y + ANKLE_H);
+    return p;
+  }
+
+  /** Where a pose really puts the chest, from the ankle, m. */
+  chestOf(p) { const l = this.len, t = this.#trunk(p.torso); return { x: Math.sin(p.shin) * l.shin + Math.sin(p.thigh) * l.thigh + t.x, y: Math.cos(p.shin) * l.shin + Math.cos(p.thigh) * l.thigh + t.y }; }
+
+  /**
+   * One control tick with the chest pinned at (x, y) from the ankle. rush: 0..1, how fast he means to move. K: POINTER of the
+   * simulator. swing: way the arms swing, dip: how far the pedals dropped in front, rad. most: what the motor can still give, N·m.
+   */
+  pull(dt, { x, y, rush, K, swing = 0, dip = 0 }, { wheel, chassis, pedalY, planted, airborne, footLoad, most }) {
+    const com = momentum(this.bodies); this.com = com;
+    const h = Math.max(0.3, com.y - pedalY), phi = Math.atan2(com.x - wheel.x, h), rate = (com.vx - wheel.vx) / h;
+    this.lean = phi; this.leanRate = rate;
+    if (this.limp) return;
+    const old = this.pose, p = this.pose = this.zed(x, y), turn = (a, b) => clamp((a - b) / dt, -15, 15);
+    this.kneeRate = (this.kneeRate ?? 0) + (turn(p.shin - p.thigh, old.shin - old.thigh) - (this.kneeRate ?? 0)) * Math.min(1, dt / 0.01);
+    this.hipRate = (this.hipRate ?? 0) + (turn(p.thigh - p.torso, old.thigh - old.torso) - (this.hipRate ?? 0)) * Math.min(1, dt / 0.01);
+    this.straight = this.upright = this.fold = 0; this.leanTarget = p.lean; this.crouch = clamp((p.shin - p.thigh - 0.14) / 1.4 + 0.1, 0, 1);
+    const g = 9.81, M = this.totalMass, S = K.strength;
+    let ankle = 0;
+    if (planted) {
+      const ax = this.legs[0].shin.toWorld(0, this.legs[0].shin.lo).x, foot = this.legs[0].foot;
+      this.load += (footLoad - this.load) * Math.min(1, dt / K.sense);
+      ankle = (M * g + K.carry * (this.load - M * g)) * (com.x - ax) + K.ap * (phi - this.leanTarget) + K.ad * rate - K.heel * dip; // pedals dropping in front: weight on the heels
+      const F = Math.max(200, this.load);
+      ankle = clamp(ankle, 0.6 * F * (foot.back - ANKLE_X), 0.9 * F * (foot.front - ANKLE_X)) / 2;
+    }
+    // What reaches the axle is what the motor has to answer. His weight stands ahead of the ankle, and that part is no load.
+    const own = -ANKLE_X * Math.max(200, this.load) / 2;
+    if (planted) ankle = clamp(ankle, own - most / 2, own + most / 2);
+    if (airborne) ankle = clamp(125 * chassis.a + 4 * chassis.w, -20, 20);
+    this.ankleTorque = 2 * ankle;
+    const upper = M - 2 * (this.mass.foot + this.mass.shin);
+    for (const l of this.legs) {
+      l.knee.rate = this.kneeRate; l.hip.rate = this.hipRate;
+      l.shin.w += ankle * dt * l.shin.ii; l.foot.w -= ankle * dt * l.foot.ii;
+      l.ankle.gain = planted ? 3 : 8; l.ankle.target = l.shin.a - chassis.a;
+      const hold = 0.5 * upper * g * (ANKLE_X + Math.sin(p.shin) * this.len.shin - Math.tan(p.lean) * (ANKLE_H + Math.cos(p.shin) * this.len.shin));
+      const gain = K.soft + 1.4 * Math.max(0, this.crouch - 0.1) + K.stiff * rush;
+      l.knee.gain = gain; l.hip.gain = 1 + K.hip * rush;
+      l.knee.target = p.shin - p.thigh - (planted ? hold / (l.knee.kp * gain) : 0);
+      l.hip.target = p.thigh - p.torso;
+      l.hip.max = 280 * S; l.knee.max = 330 * S;
+      l.knee.brace = l.hip.brace = K.brace;
+    }
+    this.neck.target = p.torso * 0.75;
+    this.swing = swing;
+    for (const a of this.arms) {
+      if (swing) { this.#windmill(a, swing); continue; }
+      a.shoulder.speed = null; a.shoulder.max = 30; a.elbow.max = 25; // hang and balance
+      const want = this.torsoTilt() - 0.1 - 0.12 * a.side + armReach(this.crouch), q = a.upper.a - this.torso.a;
+      a.shoulder.target = want + Math.round((q - want) / (2 * Math.PI)) * 2 * Math.PI; a.elbow.target = 0.35 + 0.5 * this.crouch;
+    }
+  }
+
+  /** Arms swing: both push off together, then drift half a turn apart, so only the reaction torque is felt. */
+  #windmill(a, swing) {
+    const gap = this.arms[1].upper.a - this.arms[0].upper.a, wrap = Math.atan2(Math.sin(gap - Math.PI * swing), Math.cos(gap - Math.PI * swing));
+    a.shoulder.speed = swing * this.cfg.armSpeed - clamp(2.5 * wrap, -5, 5) * a.side;
+    a.shoulder.max = this.cfg.armTorque; a.elbow.target = 0.05;
   }
 
   /** Bends one arm so that the hand goes to a point in the world. */

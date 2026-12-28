@@ -18,6 +18,14 @@ const progress = new Progress(storage, MISSIONS);
 const START = 'eucsy.start.v1';
 
 const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
+// On an upright phone the ride data is a panel at the bottom, and the view makes room for it.
+const upright = matchMedia('(orientation: portrait) and (max-width: 760px)'), room = () => {
+  const panel = $('#gauges'), charts = $('#traces'), inside = upright.matches;
+  if (inside !== panel.contains(charts)) { if (inside) panel.insertBefore(charts, $('#load')); else $('#chrome').after(charts); }
+  traces.cols = inside ? 2 : 1;
+  view.floor = inside ? panel.getBoundingClientRect().top : null;
+};
+new ResizeObserver(room).observe($('#gauges')); room(); addEventListener('resize', room); upright.addEventListener('change', room);
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
 let rideWheel = null; // the preset chosen on the mission card
@@ -154,7 +162,7 @@ const actions = {
   setup() { if (starting) return; panelOpen($('#setup').classList.contains('closed')); },
   missions() { $('#card').hidden = true; panelOpen(true, 'missions'); },
   free() { if (mission) { mission = null; newRide(); } panelOpen(true, 'free'); },
-  restart() { if (starting) return; newRide(); panelOpen(false); },
+  restart() { if (starting) return; controls.tilt.center(); newRide(); panelOpen(false); },
   /** He kept his feet: he picks up the wheel and rides on from there. */
   continue() {
     if (!sim.canContinue || run?.over) return;
@@ -170,7 +178,18 @@ const actions = {
   howto() { showStart(); },
   begin() { hideStart(); },
 };
+/** The tilt button, and for a few seconds why it does not work. */
+function showTilt(why) {
+  const b = $('#tilt'), note = $('#tilt-note'), on = controls.tilt.on;
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  const key = why ?? (on ? 'on' : null);
+  note.hidden = !key; if (!key) return;
+  note.textContent = t(`tilt.${key}`);
+  clearTimeout(showTilt.timer); showTilt.timer = setTimeout(() => { note.hidden = true; }, 7000);
+}
 const controls = bindControls({
+  scene: $('#scene'),
+  onTilt: showTilt,
   onAction: (a) => actions[a](),
   onRide() { if (starting || run?.over) return; $('#card').hidden = true; panelOpen(false); paused = false; document.activeElement?.blur?.(); },
 });
@@ -271,8 +290,8 @@ function hud() {
 
 /** Advance the fixed-step simulation by some wall-clock time. */
 function advance(seconds) {
-  controls.read(sim.input);
-  if (run?.over) Object.assign(sim.input, { lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
+  controls.read(sim.input, (x, y) => view.fromAnchor(x, y), sim.stand);
+  if (run?.over) Object.assign(sim.input, { chest: null, lean: sim.speed > 1 ? -1 : 0, hard: false, careful: false, crouch: 0, extend: false }); // past the finish or out of time he brakes by himself
   owed = Math.min(owed + seconds, 0.05); // a slow computer slows the ride instead of jumping
   while (owed >= sim.cfg.dt) {
     sim.step(); owed -= sim.cfg.dt;
@@ -287,8 +306,9 @@ function advance(seconds) {
 let last = performance.now(), owed = 0;
 function frame(now) {
   const real = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (paused || waiting() || sim.fallen) controls.tilt.center(); // the way the phone is held when the ride goes on is standing
   if (!paused && !waiting()) advance(real * (slow ? 0.2 : 1));
-  view.draw(sim, real); traces.draw(); hud();
+  view.mouse = controls.mouse; view.steered = controls.mouse.active || controls.tilt.on; view.draw(sim, real); traces.draw(); hud();
   requestAnimationFrame(frame);
 }
 

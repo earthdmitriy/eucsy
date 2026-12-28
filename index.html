@@ -19,13 +19,13 @@
   <dl class="data">
     <div><dt data-i18n="hud.air">Air drag</dt><dd id="g-air"></dd></div>
     <div><dt data-i18n="hud.drag">Ground drag</dt><dd id="g-drag"></dd></div>
-    <div><dt data-i18n="hud.lean">Rider lean</dt><dd id="g-lean"></dd></div>
-    <div><dt data-i18n="hud.pitch">Body tilt</dt><dd id="g-pitch"></dd></div>
+    <div class="charted"><dt data-i18n="hud.lean">Rider lean</dt><dd id="g-lean"></dd></div>
+    <div class="charted"><dt data-i18n="hud.pitch">Body tilt</dt><dd id="g-pitch"></dd></div>
     <div><dt data-i18n="hud.knee">Knee bend</dt><dd id="g-knee"></dd></div>
     <div><dt data-i18n="hud.wobble">Body sway</dt><dd id="g-wobble"></dd></div>
-    <div><dt data-i18n="hud.axle">Axle angle</dt><dd id="g-axle"></dd></div>
-    <div><dt data-i18n="hud.kick">Lever recoil</dt><dd id="g-kick"></dd></div>
-    <div><dt data-i18n="hud.torque">Torque</dt><dd id="g-torque"></dd></div>
+    <div class="charted"><dt data-i18n="hud.axle">Axle angle</dt><dd id="g-axle"></dd></div>
+    <div class="charted"><dt data-i18n="hud.kick">Lever recoil</dt><dd id="g-kick"></dd></div>
+    <div class="charted"><dt data-i18n="hud.torque">Torque</dt><dd id="g-torque"></dd></div>
   </dl>
   <div id="load"><span data-i18n="hud.load">Motor load</span><i><b></b></i></div>
   <p id="rise" role="status" hidden></p>
@@ -81,6 +81,7 @@
     <p class="lead" data-i18n="start.lead">There is no throttle. The wheel balances itself. You go by leaning.</p>
     <ul>
       <li data-i18n="start.lean"></li>
+      <li data-i18n="start.mouse"></li>
       <li data-i18n="start.shift"></li>
       <li data-i18n="start.careful"></li>
       <li data-i18n="start.knees"></li>
@@ -107,6 +108,7 @@
       <li data-i18n="start.zoom"></li>
       <li data-i18n="start.fall"></li>
       <li data-i18n="start.touch"></li>
+      <li data-i18n="start.tilt"></li>
     </ul>
   </div>
   <div id="start-menu" role="tabpanel" hidden>
@@ -137,6 +139,7 @@
 <div id="fall" role="status" hidden><p></p><ol></ol><p class="tip"></p><p class="tale" hidden></p><button data-act="continue" hidden><span data-i18n="fall.continue">Continue</span> <kbd>C</kbd></button><button data-act="restart"><span data-i18n="fall.again">Try again</span> <kbd>R</kbd></button><button data-act="newseed"><span data-i18n="fall.newseed">New terrain</span> <kbd>N</kbd></button><button data-act="missions" data-i18n="fall.missions">All missions</button></div>
 
 <div id="touch">
+  <p id="tilt-note" role="status" hidden></p><button type="button" id="tilt" aria-pressed="false" data-i18n="touch.tilt">Tilt</button>
   <div><button data-hold="back" data-i18n="touch.back">Lean back</button><button data-hold="fwd" data-i18n="touch.lean">Forward</button></div>
   <div><button data-hold="careful" data-i18n="touch.careful">Careful</button><button data-hold="crouch" data-i18n="touch.crouch">Crouch</button><button data-hold="extend" data-i18n="touch.jump">Jump</button></div>
 </div>

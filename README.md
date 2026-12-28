@@ -15,13 +15,19 @@ A 2D physics-based electric unicycle simulator that runs in the browser.
 | Ctrl | Careful: lean slower and less, knees a little more bent, so bumps are softer and the wheel stays inside its limit on dirt, mud and slopes. He reacts sooner |
 | ↓ (S, C) | Bend the knees: soak up bumps, prepare a jump |
 | ↑ (W, Space) | Straighten the legs: jumps from a crouch; hold to ride on straight legs |
+| Mouse, button held | His chest goes to the pointer: ahead to speed up, behind to brake, down to crouch. A quick flick up, above his chest, is a jump. A faint outline shows how far he can go |
 | R / N | Restart / new terrain |
 | C | Continue after a fall, if he kept his feet |
 | P / T / F / G | Pause / slow motion / forces / charts and data |
 | Mouse wheel | Zoom |
 
+**On a phone**, use the buttons, or press **Ride by tilting**: right side down to go, left side down to brake, top edge away from you to
+crouch, a quick jerk back or a shove up to jump. It counts from the way you hold the phone when the ride starts; pause and go on to set it
+again. Phones give their motion sensors only to pages opened over https, so use the link above, not the local server.
+
 The rider swings his arms on his own when balance is at risk. He also brakes for obstacles, or hops them, depending on his
 experience and awareness (Setup, Rider). While → is held he stands upright instead. Shift overrides him.
+With the mouse held he only takes back a lean forward: ducking and jumping are up to you. Let go and he straightens up smoothly and holds the speed.
 
 The main ground can be asphalt, gravel, a forest trail, a meadow, bare rock or a beach, with patches of other ground on it.
 The road can have kerbs, potholes, low signs and branches, dirt, sand, ice, snow, tall grass and puddles, also on top of each other

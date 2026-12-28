@@ -14,7 +14,7 @@
 
 A player opens the simulator in a browser and rides an electric unicycle by shifting the rider's body. Leaning
 forward loads the front of the pedals; the wheel's self-balancing controller answers with motor torque and the
-wheel accelerates. Leaning back brakes. Leaning more than the motor can answer ends in a fall.
+wheel accelerates. Leaning back brakes. The pose stays continuous as the wheel slows and changes direction. Leaning more than the motor can answer ends in a fall.
 
 **Why this priority**: The lean → controller → motor loop is what makes it an EUC. Without it nothing else matters.
 
@@ -145,7 +145,7 @@ wants to see how much of this reaches the balance on rough ground.
 - **FR-004**: The EUC MUST be simulated as a separate wheel and body, with their own mass and inertia, joined by the suspension. Only tyre, rim and magnets spin; the stator travels with the wheel but turns with the body, or with the lever if there is one.
 - **FR-005**: A PID controller MUST keep the body level using only motor torque between wheel and body; its P, I and D gains MUST be adjustable.
 - **FR-006**: Motor torque MUST be limited by current and by the voltage left after back-EMF. Battery voltage and winding density MUST set the natural speed limit, and both MUST be adjustable.
-- **FR-007**: The pedals MUST rise when speed nears the natural limit, or when sustained drive torque passes 75% of what is available. This MUST be shown with its cause, tip a normally leaning rider back so that speed levels off, and have adjustable thresholds.
+- **FR-007**: The pedals MUST rise when speed nears the natural limit, or when sustained drive torque passes 75% of what is available. This MUST be shown with its cause, tip the body, and have adjustable thresholds.
 - **FR-008**: Front and rear pads MUST carry force between shins and body on contact, and provide limited grip. Pad distance MUST be adjustable.
 - **FR-009**: The player MUST be able to choose rigid, linear, and at least two lever suspension variants, and adjust stiffness, damping and travel.
 
@@ -164,31 +164,32 @@ wants to see how much of this reaches the balance on rough ground.
 
 - **FR-014**: The rider MUST be simulated as jointed parts: feet, legs, torso, head and arms with hands, each with mass and inertia.
 - **FR-015**: Rider control MUST act only through joint torques; body lean MUST reach the wheel only through feet and pads.
-- **FR-016**: The player MUST be able to lean forward and back, crouch, jump, and ride on straight legs. The arm swing MUST NOT be a player control.
+- **FR-016**: The player MUST be able to lean forward and back, crouch, jump, and ride on straight legs, with the keys or by holding the mouse on the scene. The arm swing MUST NOT be a player control. With the mouse he holds the place of the chest, see [One Pointer](../003-analog-controls/spec.md).
 - **FR-017**: Arm spin MUST produce its boost purely by reaction torque.
 - **FR-024**: In the normal stance the knees MUST stay bent by 5 to 10 degrees and give under load, so the legs act as suspension.
 - **FR-033**: A collapsible EUC section MUST offer wheel diameter over the tyre, motor diameter, motor and battery peak power, voltage, winding, current limit, total mass, body height above the axle and pedal height, both with the suspension relieved, and pedal length. Mass, inertia, drawing and contacts MUST follow from them.
 - **FR-034**: Motor diameter MUST raise torque and lower free-spin speed alike. Drive torque at speed MUST be capped by the weaker of motor and battery power. The section MUST state the resulting free-spin speed, peak torque, power and climbing ability.
 - **FR-035**: Presets City, City+, Offroad and Road MUST be available and leave terrain and rider alone. Any later change MUST show the wheel as custom.
 - **FR-036**: Front and rear pads MUST be removable. Pads and pedal length MUST limit how far the rider leans.
-- **FR-037**: Without Shift, a rider who feels the pedals rise MUST ease his lean until they rest at a small steady angle (about 2°) and speed stops growing. With Shift he MUST push through.
+- **FR-037**: When the pedals rise, the rider MUST ease off and hold the speed that goes with it, unless Shift asks for more. With the mouse held the lean stays the player's, within what feet, pads and motor can hold.
 - **FR-030**: When the pedals tilt away from where the controller wants them, the rider MUST swing the arms by himself at the first sign of it, and add a counter-lean if it gets worse. This MUST be shown on screen.
 - **FR-031**: When that fails, the rider MUST jump off: at a crawl step off and stand, up to 25 km/h run to a stop, at higher speed fall forward onto the hands. The outcome MUST be stated.
 - **FR-032**: The feet MUST stay coupled to the pedals and MUST never pass through them.
 - **FR-038**: Crouching and jumping MUST be quick, with the legs squeezing the shell to keep the feet on the pedals. A crouch and jump MUST NOT throw the rider back, and speed MUST stay within 8% (15% on the light rigid city wheel).
 - **FR-040**: Every preset MUST jump at least 10 cm, measured under the tyre, from any crouch. The rider MUST straighten legs and body first; the wheel then leaves the ground, in one move.
-- **FR-041**: The rider MUST have awareness (how far ahead he looks) and experience (what he does about it). Without awareness he MUST react to nothing. A novice MUST brake, or stand upright while → is held; with experience he also eases off on slippery ground, bends his knees over bumps, slows down for steep hills, and hops what he can. Shift MUST override him.
+- **FR-041**: The rider MUST have awareness (how far ahead he looks) and experience (what he does about it). Without awareness he MUST react to nothing. A novice MUST brake, or stand more upright while → is held; with experience he also eases off on slippery ground, bends his knees over bumps, slows down for steep hills, and hops what he can. With the mouse held he MUST only take back a lean forward, never further than to standing. Shift MUST override him.
 - **FR-042**: Kerbs (a lasting change of street level, up or down) and potholes (0.2 to 1.8 m long, up to about 15 cm deep) MUST be optional obstacles.
-- **FR-043**: Low signs and branches MUST be optional, hang where they hit a standing rider's head, and be passed by crouching. A rider who sees one MUST duck.
+- **FR-043**: Low signs and branches MUST be optional, hang where they hit a standing rider's head, and be passed by crouching. A rider who sees one MUST duck, unless the mouse is held.
 - **FR-044**: Ice, snow (up to 30 cm, lying on the ground and burying kerbs), tall grass and puddles (up to 10 cm, with a level surface) MUST be optional. Grass MUST be harmless in itself, slow the wheel a little and hide what is in it. Snow, water, mud and sand MUST hold the wheel back with a force that depends on speed and depth. Its strength MUST be adjustable.
 - **FR-045**: Surfaces MUST combine: snow or water over road, dirt, sand or ice, and over any obstacle. The rider MUST NOT see, or react to, a surface or obstacle hidden under snow, water or grass. The fall message MUST say that it was hidden.
 - **FR-046**: The EUC body MUST have its own mass and moment of inertia. When the wheel is knocked off the ground, that momentum MUST help keep the body level: at most 6° over a 9 cm rock at 40 km/h.
 - **FR-047**: The rider MUST shift his weight quickly: from full lean back to full lean forward in under 0.8 s, with Shift in about 1.1 s. Swinging to and fro like a pendulum, the wheel MUST move about a metre at most.
-- **FR-048**: Shift with ← MUST brake hard: he sits back as on a chair and holds the top of the shell with one hand, and stands up again when slow or when the keys are let go.
+- **FR-048**: Shift with ← MUST brake hard: he sits back as on a chair, bends his knees past 90 degrees, and holds the top of the shell with one hand. He MUST stay in that crouch while the keys are held, including when slow or rolling back, and stand up when the keys are let go. The sit-back pose MUST stay continuous while the keys are held, including as the wheel slows and changes direction.
 - **FR-049**: Tyre width MUST be adjustable. A fat tyre (3 inches and more) MUST soften the hit of small obstacles, plough more snow and water, and sink less into sand and mud.
 - **FR-108**: The city wheel MUST climb 30 degrees at 5 to 9 km/h and MUST fail to at 18 km/h or more. On wheels without pads the rider MUST lean only until the vertical through his weight reaches the pedal edge, unless Shift is held. Short pedals exist so that he cannot load the motor past that.
 - **FR-109**: Air drag MUST follow from speed, the rider's height and build (weight for his height), and his posture: most when standing tall, less when leaning far with Shift, least when crouching. It MUST be shown while riding, and its strength MUST be adjustable. By pushing the rider back it MUST lower the torque needed to hold him up at speed.
-- **FR-117**: Thrown into the air, the rider MUST stay with the wheel until it lands, unless he hits something or has turned over. He MUST get ready to land as after a jump, and fight for his balance longer than usual just after it.
+- **FR-117**: Thrown into the air, the rider MUST stay with the wheel until it lands, unless he hits something or has turned over. In the air a crouch MUST pull the wheel up. On landing the knees MUST give under the hit. He MUST fight for his balance longer than usual just after it.
+- **FR-222**: A rider who left the wheel and kept his feet MUST come to a stand, also on a slope of up to 30°. He MUST NOT keep stepping backwards down the hill.
 - **FR-118**: Leaning back to slow down MUST NOT overload the motor. The wheel first has to run ahead of the rider, which takes torque; he MUST shift his weight only as fast as the motor can still answer at that speed and on that ground.
 - **FR-119**: The rider MUST lean back with his whole body: he folds at the hips and throws his arms back, so that trunk and arms turn one way and the legs carry the feet and the wheel forward. The motor then speeds up little more than the wheel and the legs, not the whole rider.
 - **FR-120**: The controller MUST work from three things only: a simulated gyro and accelerometer in the EUC body, and the angular speed of the motor (rotor against stator), from which it also gets the angular acceleration. It MUST NOT know the true tilt, its speed over the ground or whether the tyre grips. Speeding up, bumps, flight and a sliding tyre MUST mislead it as they would a real one. The error MUST be shown in the data panel.
@@ -202,7 +203,7 @@ wants to see how much of this reaches the balance on rough ground.
 - **FR-028**: A fall MUST switch the motor off at once. The wheel MUST NOT balance or drive itself, and MUST coast to rest.
 - **FR-026**: The front pad MUST lean forward and stand ahead of the shin, meeting it when the rider leans. Its distance and angle MUST be adjustable.
 - **FR-027**: Ankle pads MUST sit over the feet so that lifting the feet lifts the wheel. They MUST be possible to remove.
-- **FR-025**: ↓ (or C) MUST bend the knees. ↑ (or Space) MUST straighten them: from a crouch this is a jump; held, the rider stays on straight legs.
+- **FR-025**: ↓ (or C) MUST move the head down and bend the knees. Holding ↓ MUST keep him crouched on the wheel, with no jump. A full crouch MUST bend the knees past 90 degrees. ↑ (or Space) MUST move the head up at once and straighten the legs: from a crouch this is a jump; held, the rider stays on straight legs. Letting ↓ go MUST return the head to the standing pose without a jump. → and ← MUST move the head forward and back.
 - **FR-050**: Ctrl MUST be a careful modifier. While it is held the rider MUST lean slower and to a smaller angle, bend his knees a little more than when standing, stay inside the grip and torque the wheel still has, and react sooner. Shift MUST NOT override careful.
 - **FR-018**: The simulator MUST detect a fall, state its cause, release the muscles and offer a restart.
 

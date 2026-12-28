@@ -9,10 +9,14 @@ const C = {
   shoe: '#20262b', helmet: '#f6f4ec', force: '#0b7a75', com: '#111',
 };
 
+const MOUSE = { x: 0.36, y: 0.74, far: 1.25 }; // with the mouse: where the anchor stays, as a share of the screen, and how much further off the camera is
+
 /** Draws the scene with circles, capsules and polygons. World metres in, y up. */
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas; this.g = canvas.getContext('2d');
+    this.floor = null; this.mid = 0.55; // floor: top of what covers the bottom of the screen, px; mid: height of the middle of the view, as a share of the screen
+    this.mouse = null; this.mix = 0; // the mouse, and how far the camera has gone over to it, 0..1
     this.cx = 0; this.cy = 0.9; this.zoom = 1; this.forces = false; this.goal = null; this.scenery = new Scenery();
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -35,19 +39,33 @@ export class Renderer {
     const { g, w, h } = this;
     const v = sim.fallen ? 0 : sim.speed;
     const follow = sim.fallen ? sim.rider.torso : sim.wheel;
-    const scale = this.scale = Math.min(w / 7, h / 3.6) * this.zoom / (1 + Math.min(0.5, Math.abs(v) * 0.022));
+    // Riding with the mouse, the anchor stays put on the screen and the zoom does not follow the speed, so a pointer at rest
+    // is a rider at rest. With the keys the camera looks ahead and backs off.
+    this.mix = Math.min(1, Math.max(0, this.mix + (this.mouse?.on && !sim.fallen ? 1 : -1) * dt / 0.4));
+    const m = this.mix * this.mix * (3 - 2 * this.mix), blend = (a, b) => a + (b - a) * m;
+    const scale = this.scale = Math.min(w / 7, h / 3.6) * this.zoom / blend(1 + Math.min(0.5, Math.abs(v) * 0.022), MOUSE.far);
+    // The ground under the wheel stays above a panel at the bottom.
+    const floor = this.floor ?? h, to = Math.max(0.2, Math.min(0.55, (floor - 45 - 0.62 * scale) / h));
+    this.mid += (to - this.mid) * Math.min(1, dt * 6);
     // The wheel is an anchor; the camera leads it a little and smooths the height.
     this.lead = (this.lead ?? 0) + (v * 0.07 - (this.lead ?? 0)) * Math.min(1, dt * 2);
     this.cx = sim.fallen ? this.cx + (follow.x - this.cx) * Math.min(1, dt * 4) : follow.x + this.lead;
     this.cy += ((sim.fallen ? follow.y + 0.4 : follow.y + 0.62) - this.cy) * Math.min(1, dt * 6);
 
+    const own = { x: this.cx, y: this.cy }; // where the camera of the keys is
+    if (m > 0) {
+      const at = { x: sim.wheel.x, y: sim.groundAt() }; // the anchor
+      this.cx = blend(this.cx, at.x + (0.44 - MOUSE.x) * w / scale);
+      this.cy = blend(this.cy, at.y + (Math.min(MOUSE.y, (floor - 45) / h) - this.mid) * h / scale);
+    }
+    this.at = { x: w * 0.44 + (sim.wheel.x - this.cx) * scale, y: h * this.mid - (sim.groundAt() - this.cy) * scale };
     g.setTransform(this.d, 0, 0, this.d, 0, 0);
     const { scene } = sim.cfg;
     this.scenery.back(g, w, h, this.cx, scene, sim.cfg.terrain.snow);
     const s = scale * this.d;
-    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * 0.55 + this.cy * scale) * this.d);
+    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * this.mid + this.cy * scale) * this.d);
     g.lineCap = g.lineJoin = 'round';
-    const x0 = this.cx - w * 0.44 / scale - 0.5, x1 = this.cx + w * 0.56 / scale + 0.5, y0 = this.cy - h * 0.45 / scale - 0.5;
+    const x0 = this.cx - w * 0.44 / scale - 0.5, x1 = this.cx + w * 0.56 / scale + 0.5, y0 = this.cy - h * (1 - this.mid) / scale - 0.5;
     this.#posts(sim, x0, x1);
     this.#slopes(sim.terrain, x0, x1);
     if (this.goal !== null && this.goal > x0 - 2 && this.goal < x1 + 2) this.#finish(sim.terrain);
@@ -59,9 +77,32 @@ export class Renderer {
     this.#overhead(sim.terrain, x0, x1, true);
     g.setTransform(this.d, 0, 0, this.d, 0, 0);
     const lamp = sim.chassis.toWorld(sim.cfg.wheel.radius, sim.cfg.euc.top * 0.5);
-    this.scenery.front(g, w, h, sim.t, this.cx, scene, { x: w * 0.44 + (lamp.x - this.cx) * scale, y: h * 0.55 - (lamp.y - this.cy) * scale, a: -sim.chassis.a }, h * 0.55 - (sim.terrain.height(this.cx) - this.cy) * scale);
-    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * 0.55 + this.cy * scale) * this.d);
+    this.scenery.front(g, w, h, sim.t, this.cx, scene, { x: w * 0.44 + (lamp.x - this.cx) * scale, y: h * this.mid - (lamp.y - this.cy) * scale, a: -sim.chassis.a }, h * this.mid - (sim.terrain.height(this.cx) - this.cy) * scale);
+    g.setTransform(s, 0, 0, -s, (w * 0.44 - this.cx * scale) * this.d, (h * this.mid + this.cy * scale) * this.d);
     if (this.forces) this.#overlay(sim);
+    if (this.steered && sim.input.chest && !sim.fallen) this.#aim(sim);
+    if (!sim.fallen) { this.cx = own.x; this.cy = own.y; }
+  }
+
+  /** A point of the screen in metres from the anchor. */
+  fromAnchor(x, y) { return { x: (x - this.at.x) / this.scale, y: (this.at.y - y) / this.scale }; }
+
+  /** While the mouse is held or the phone steers: the anchor on the ground, where his chest can go, the line to the pointer, and a ring on the chest that follows it. */
+  #aim(sim) {
+    const { g, at, scale } = this, P = { x: at.x + sim.input.chest.x * scale, y: at.y - sim.input.chest.y * scale };
+    const H = sim.rider.held, x = this.w * 0.44 + (H.x - this.cx) * scale, y = this.h * this.mid - (H.y - this.cy) * scale;
+    g.setTransform(this.d, 0, 0, this.d, 0, 0);
+    const both = (draw, width) => { for (const [color, more] of [['#fff', 1.5], [C.force, 0]]) { g.strokeStyle = color; g.lineWidth = width + more; g.beginPath(); draw(); g.stroke(); } };
+    // Where his chest can go.
+    g.beginPath(); sim.zone().forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](at.x + p.x * scale, at.y - p.y * scale)); g.closePath();
+    g.globalAlpha = 0.1; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 0.28; g.strokeStyle = C.force; g.lineWidth = 1; g.stroke();
+    // Balance: from the standing chest straight down. On this line he neither gains nor loses speed.
+    const sx = at.x + sim.stand.x * scale, sy = at.y - sim.stand.y * scale;
+    g.globalAlpha = 0.18; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy + sim.tuck * scale); g.stroke();
+    g.globalAlpha = 0.16; g.setLineDash([6, 8]); both(() => { g.moveTo(at.x, at.y); g.lineTo(P.x, P.y); }, 1.5); g.setLineDash([]);
+    g.globalAlpha = 0.28; both(() => g.arc(P.x, P.y, 9, 0, 7), 2); both(() => g.arc(x, y, 0.07 * scale, 0, 7), 2);
+    both(() => { g.moveTo(at.x - 9, at.y + 14); g.lineTo(at.x, at.y + 2); g.lineTo(at.x + 9, at.y + 14); g.closePath(); }, 2);
+    g.globalAlpha = 1;
   }
 
   #line(color, width, ...pts) {
@@ -358,17 +399,18 @@ export class Renderer {
 
 /** Rolling strip chart of the last 8 seconds. */
 export class Traces {
-  constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.clear(); }
+  constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.cols = 1; this.clear(); }
   clear() { this.data = []; }
   push(m) { this.data.push(m); while (this.data.length && m.t - this.data[0].t > 8) this.data.shift(); }
 
   draw() {
-    const d = Math.min(2, devicePixelRatio || 1), { canvas, g } = this, w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w) return;
-    if (canvas.width !== w * d) { canvas.width = w * d; canvas.height = h * d; }
+    const d = Math.min(2, devicePixelRatio || 1), { canvas, g, cols } = this, wide = canvas.clientWidth, h = canvas.clientHeight, gap = cols > 1 ? 8 : 0, w = (wide - gap * (cols - 1)) / cols;
+    if (!wide) return;
+    const pw = Math.round(wide * d), ph = Math.round(h * d);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
     g.setTransform(d, 0, 0, d, 0, 0);
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(246,244,236,.93)'; g.fillRect(0, 0, w, h);
+    g.clearRect(0, 0, wide, h);
+    g.fillStyle = 'rgba(246,244,236,.93)'; for (let c = 0; c < cols; c++) g.fillRect(c * (w + gap), 0, w, h);
     const t1 = this.data.at(-1)?.t ?? 0, rows = [
       ['lean', (m) => m.lean * 57.3, 30, 'unit.deg', '#2d4a66'],
       ['pitch', (m) => m.pitch * 57.3, 12, 'unit.deg', '#111', (m) => m.axleAngle * 57.3],
@@ -379,7 +421,8 @@ export class Traces {
     ];
     rows.forEach(([key, f, max, unit, color, under], i) => {
       const name = t(`chart.${key}`);
-      const rh = h / rows.length, mid = rh * (i + 0.5);
+      const rh = h / rows.length * cols, row = Math.floor(i / cols), mid = rh * (row + 0.5);
+      g.save(); g.translate((i % cols) * (w + gap), 0); g.beginPath(); g.rect(0, rh * row, w, rh); g.clip();
       g.strokeStyle = '#cfd3cc'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
       const plot = (fn, c, lw) => {
         g.strokeStyle = c; g.lineWidth = lw; g.beginPath();
@@ -389,10 +432,14 @@ export class Traces {
       if (under) plot(under, '#c99a2e', 1.4);
       plot(f, color, 1.6);
       const m = this.data.at(-1);
-      g.fillStyle = color; g.font = '600 12px system-ui, sans-serif';
+      g.fillStyle = color; g.font = `600 ${cols > 1 ? 11 : 12}px system-ui, sans-serif`;
       const val = !m ? '' : key === 'susp' ? `${(m.suspension * 1000).toFixed(0)}${t('unit.mm')}` : f(m).toFixed(key === 'sensor' ? 1 : 0) + (unit ? t(unit) : '');
-      g.fillText(`${name} ${val}`, 8, rh * i + 14);
-      if (under && m) { const x = 14 + g.measureText(`${name} ${val}`).width; g.fillStyle = '#8a6413'; g.fillText(`${t('chart.axle')} ${under(m).toFixed(1)}${t('unit.deg')}`, x, rh * i + 14); }
+      const left = cols > 1 ? 4 : 8, base = rh * row + (cols > 1 ? 11 : 14);
+      // A long name is squeezed rather than cut off.
+      const second = under && m ? `${t('chart.axle')} ${under(m).toFixed(1)}${t('unit.deg')}` : '', room = w - 2 * left - (second ? g.measureText(second).width + 6 : 0);
+      g.fillText(`${name} ${val}`, left, base, room);
+      if (second) { const x = left + 6 + Math.min(room, g.measureText(`${name} ${val}`).width); g.fillStyle = '#8a6413'; g.fillText(second, x, base); }
+      g.restore();
     });
   }
 }

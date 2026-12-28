@@ -8,6 +8,9 @@ const G = 9.81;
 const LIMIT = { ankle: 200, knee: 300, hip: 280 };
 const SLOW = 0.9; // below this the runner balances instead of running, m/s
 
+/** Coming to rest on a slope. from, full: speeds, m/s; bend: m; sink: m per slope; hold: 1/s; learn: 1/s2; most: m/s2. */
+const BRACE = { from: 1.8, full: 1.1, bend: 0.1, sink: 0.25, hold: 6, learn: 5, most: 5 };
+
 /** Gait constants, found by a search over many exits from the wheel. This set is for flat ground and moderate speed. */
 const FLAT = {
   reach: 0.536,          // furthest a foot is aimed ahead of the body, m
@@ -84,10 +87,27 @@ export class Runner {
     this.#arms(tilt, v, !stance.length || this.t < 0.5);
 
     if (this.help) this.#steady(dt, h, v, tilt, stance.length);
+    this.#brace(dt, v, stance.length);
 
     this.still = Math.abs(v) < 0.25 && Math.abs(this.rise) < 0.2 && stance.length === 2 ? this.still + dt : 0;
     if (this.still > 0.4) this.state = 'stood';
     else if (this.state === 'stood' && Math.abs(v) > 0.6) this.state = 'run';
+  }
+
+  /** 0 while he runs, 1 when he has all but stopped on a slope. Level ground needs none of it. */
+  #settling(v) { return clamp((BRACE.from - Math.abs(v)) / (BRACE.from - BRACE.full), 0, 1) * clamp(Math.abs(this.slope) / 0.1, 0, 1); }
+
+  /**
+   * On a slope every step of a standing man ends a little lower, and he would walk backwards down the hill for ever.
+   * Once he is nearly stopped the outside hand holds him there, whatever the speed was that he left the wheel at.
+   */
+  #brace(dt, v, feet) {
+    if (!feet) return;
+    const k = this.#settling(v);
+    if (!k) { this.leant = 0; return; }
+    this.leant = clamp((this.leant ?? 0) + BRACE.learn * v * dt, -BRACE.most, BRACE.most); // the longer he keeps sliding, the firmer
+    const slow = -clamp(BRACE.hold * v + this.leant, -BRACE.most, BRACE.most) * k;
+    for (const b of this.r.bodies) b.vx += slow * dt;
   }
 
   /** Outside help: keeps the body from sinking, levels the trunk and takes off a little speed. */
@@ -144,7 +164,7 @@ export class Runner {
     const lean = clamp(-this.gait.leanV * v, -0.25, 0.25) + this.gait.lean; // lean back against the speed
     const upright = this.gait.kTilt * (tilt - lean) - this.gait.dTilt * r.torso.w; // wanted torque about the centre of mass, backward positive
     const P = stance.map((s) => this.#foot(s));
-    const speed = Math.abs(v), tall = r.cfg.height * 0.54;
+    const speed = Math.abs(v), tall = r.cfg.height * 0.54 - this.#settling(v) * Math.min(BRACE.bend, BRACE.sink * Math.abs(this.slope)); // on a slope the lower foot needs a longer reach
     let up;
     if (speed > 1.6 && stance.length === 1) {
       // Running: leave the ground with enough lift for the next leg to come through.

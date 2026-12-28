@@ -50,7 +50,7 @@ export class Pin {
  */
 export class Muscle {
   constructor(A, B, { kp, kd, max, target = 0 }) {
-    Object.assign(this, { A, B, kp, kd, max, target, gain: 1, brace: 1, speed: null, j: 0, dt: 0.001 });
+    Object.assign(this, { A, B, kp, kd, max, target, rate: 0, gain: 1, brace: 1, speed: null, j: 0, dt: 0.001 });
   }
 
   pre(dt) {
@@ -61,7 +61,7 @@ export class Muscle {
     } else {
       const kp = this.kp * this.gain, kd = this.kd * this.gain * this.brace;
       this.gamma = 1 / (dt * (kd + dt * kp));
-      this.bias = (B.a - A.a - this.target) * dt * kp * this.gamma;
+      this.bias = (B.a - A.a - this.target) * dt * kp * this.gamma - this.rate * kd / (kd + dt * kp); // damped against the speed he means to have
     }
     this.mass = 1 / (A.ii + B.ii + this.gamma);
     this.j = clamp(this.j, -this.lim, this.lim);

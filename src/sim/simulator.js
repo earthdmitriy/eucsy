@@ -9,7 +9,7 @@ import { BlackBox } from './incident.js';
 import { Judgement } from './judgement.js';
 import { line } from './line.js';
 import { Balancer, motorLimits } from './motor.js';
-import { Rider } from './rider.js';
+import { ANKLE_X, Rider } from './rider.js';
 import { Runner } from './runner.js';
 import { Suspension } from './suspension.js';
 import { Terrain } from './terrain.js';
@@ -41,6 +41,70 @@ const LEAN_RATE = 1.8; // rad/s, how fast the rider shifts his weight
 /** Careful: Ctrl held. lean: share of the usual lean; rate: share of the usual lean rate; grip, motor: shares of the spare grip and pull; notice, start: how soon he heeds the pedals and the balance reflex; crouch: knees a little more bent than standing, still short of a jump. */
 const CAREFUL = { lean: 0.55, rate: 0.5, grip: 0.55, motor: 0.55, notice: 0.008, start: 0.07, feel: 0.01, crouch: 0.2 };
 const EASE = { from: 0.2, rate: 0.5, raised: 0.3 }; // leaning further out than this, rad, goes slower, rad/s, while the shins meet the pads; faster overloads the motor. raised: once the pedals have come up
+/**
+ * Riding by the pointer. The pointer holds his chest at a place measured from the anchor, the point where the tyre stands.
+ * It is only a wish: he gets there as fast as a man can move, and no further than the pedals, the pads and the motor hold him.
+ */
+const POINTER = {
+  // Lean limits
+  follow: 12, close: 2.5, open: 1, // how the limits of the lean move: 1/s, and at most rad/s in and out
+  lean: 0.48, // furthest lean, rad
+  ahead: 0.6, // how far ahead he reads the slope, s
+  spare: 0.75, // share of the motor he may ask for going forward
+  back: 0.5, // and braking
+  toes: 1.02, // how much of the pedal in front of the axle carries him
+  heels: 0.58, // and behind it
+  legs: 130, // what his legs can press into the rear pads, N·m
+  // Down a steep slope, see #holds
+  steep: 0.4, // sine of the slope
+  pad: 0.22, // lean with the shins on the rear pads, rad
+  run: 0.1, // pointer less than this short of the running lean, rad: he lets it run
+  settle: 1, // how fast he moves over, rad/s
+  rise: 0.6, // and stands up for it, m/s
+  // How the body follows
+  near: 14, // 1/s
+  vx: 3, // m/s
+  ax: 15, // m/s2
+  up: 2, // m/s
+  down: 1.2, // m/s
+  push: 9, // m/s2
+  stop: 5, // m/s2
+  drop: 4, // m/s2
+  tuck: 0.36, // how low he can go, m
+  over: 0.1, // how far his legs reach past standing, m
+  // A flick up and the jump
+  calm: 0.8, // slower is no flick, m/s
+  sharp: 2, // full flick, m/s
+  spent: 0.25, // how long it lasts, s
+  eager: 1.6, // at its start
+  leap: 1.55, // push-off, m/s
+  kick: 25, // m/s2
+  free: 60, // m/s2
+  ready: 0.15, // knees bent in the air, m
+  fold: 1.5, // m/s
+  // Landing
+  give: 0.04, // how far the pointer may run ahead of his real chest, m
+  land: 0.08, // within a second after a jump
+  yield: 0.02, // s
+  // Let go
+  glide: 0.35, // how fast the pointer goes back to standing, s
+  letGo: 2, // the longest it may take on the ground, s
+  // Strength
+  strength: 0.7, // share of the full strength of the legs
+  soft: 1, // legs at rest
+  stiff: 8, // added when he moves fast
+  hip: 3,
+  brace: 8, // damping
+  from: 0.3, // m/s
+  full: 1.2, // m/s
+  fade: 0.03, // s
+  ap: 1900, // ankles, N·m/rad
+  ad: 700, // N·m s/rad
+  carry: 0.5, // share of the load of a landing they answer
+  sense: 0.01, // s
+  heel: 400, // weight to the heels when the pedals drop in front, N·m/rad
+};
+
 /** Hard braking: he sits back as on a chair and holds the top of the shell with one hand. crouch: how low; from, to: speed at which he sits down and gets up, m/s; hand: pull of the hand, N; lean: how much further back the hand lets him lean without pads, rad; rate, down: how fast he leans, rad/s, and sits down, 1/s: faster would overload the motor */
 const SEAT = { crouch: 1, from: 2, to: 0.9, hand: 250, lean: 0.12, rate: 1.1, down: 3 };
 /** Pedal rise the rider notices, and the light touch he then rides at, rad; trim: how quickly he
@@ -66,7 +130,7 @@ export class Simulator {
     this.world = new World();
     this.t = 0; this.steps = 0;
     this.fallen = false; this.reason = null; this.airTime = 0; this.offTime = 0;
-    this.input = { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0 };
+    this.input = { lean: 0, hard: false, careful: false, crouch: 0, extend: false, swing: 0, chest: null }; // chest: where the pointer holds his chest, {x, y} in metres from the anchor, or null: then the keys ride
     this.cruise = 0; this.cruiseI = 0; this.hopPhase = 'none'; this.hopT = 0; this.extendHeld = false; this.landed = 9; this.jumped = false; this.sink = 0; this.slip = 0; this.airDrag = 0;
     const effort = clamp((cfg.euc.mass - 16) / 22, 0, 1.6) ** 2 * (cfg.suspension.type === 'rigid' ? 0.3 : 1); // soft suspension swallows part of the push
     this.hop = Object.fromEntries(Object.entries(HOP.light).map(([k, v]) => [k, v + (HOP.heavy[k] - v) * (k === 'rate' ? effort : Math.min(1, effort))]));
@@ -84,6 +148,10 @@ export class Simulator {
     this.world.bodies.push(this.wheel, this.chassis);
     this.world.constraints.push(this.suspension);
     this.rider = new Rider(cfg.rider, this.world, at, y + E.pedalY, at, { rear: E.pedalRear, front: E.pedalFront });
+    // Standing: his chest from the anchor, the pedals over the ground, and the chest over the ankles.
+    const pedals = this.chassis.toWorld(0, E.pedalY - E.comY).y, chest = this.rider.held;
+    this.stand = { x: chest.x - this.wheel.x, y: chest.y - this.wheel.y + R };
+    this.stood = pedals - this.wheel.y + R; this.tall = chest.y - pedals - 0.07; this.grab = null; this.padHelp = 0; // grab: state of the pointer while it is held
 
     // Feet on pedals (heel and toe), shins on front and rear pads, legs gripping the shell.
     this.pedals = []; this.pads = []; this.hooks = []; this.grips = [];
@@ -183,7 +251,7 @@ export class Simulator {
     // Squeezing legs always resist the wheel dropping away. They carry the rider's weight only
     // while he squeezes on purpose or the feet are light, as when settling back onto the pedals.
     this.#holdOn(dt, out);
-    const light = this.squeeze ? 1 : clamp(1 - this.footLoad / (2 * this.rider.totalMass), 0, 1);
+    const light = this.squeeze && !((this.input.chest || this.grab) && this.airTime === 0) ? 1 : clamp(1 - this.footLoad / (2 * this.rider.totalMass), 0, 1);
     for (const g of this.grips) {
       const S = g.shin, w = S.toWorld(0, S.lo + E.padHeight - E.pedalY - 0.07);
       g.row.prepare(dt, E.grip * (this.squeeze ? this.hop.squeeze : 1) / 2, light, nx, ny, w.x - B.x, w.y - B.y, w.x - S.x, w.y - S.y);
@@ -372,6 +440,148 @@ export class Simulator {
     return dir > 0 ? clamp(lean, 0, drag) : clamp(lean, -drag, 0);
   }
 
+  /** How low the pointer can bring his chest, m. */
+  get tuck() { return POINTER.tuck; }
+
+  /** Height of the ground under the tyre, evened out over its length. */
+  groundAt(x = this.wheel.x) { let y = 0; for (let i = -3; i <= 3; i++) y += this.terrain.height(x + i * 0.12); return y / 7; }
+
+  /**
+   * The furthest lean that can be held forward (front) and back (rear), rad. The motor has to push the wheel forward under him, against the slope,
+   * and what he can load it with goes through his toes, and through the pads if his shins are on them.
+   * T = drive torque: his weight ahead of the axle asks for T and for speeding up, and the slope takes its part of that.
+   */
+  #holds(dt, start, calm, seen, some) {
+    const { wheel: W, terrain: G, rider: R, cfg } = this, K = POINTER, g = 9.81, r = cfg.wheel.radius, m = R.totalMass, all = m + cfg.euc.mass, v = W.vx;
+    const x = W.x + Math.max(0, v) * K.ahead, climb = Math.sin(Math.atan(Math.max(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
+    const pads = this.pads.reduce((sum, p) => sum + (p.side > 0 && p.c.active ? p.c.N.j / dt * (cfg.euc.padHeight + p.end * this.padHalf) : 0), 0);
+    if (start) { this.padHelp = 0; }
+    this.padHelp += (pads - this.padHelp) * Math.min(1, dt / 0.05);
+    const toes = K.toes * Math.min(R.legs[0].foot.front, cfg.euc.pedalFront) * m * g * Math.sqrt(1 - climb * climb) + this.padHelp, motor = K.spare * motorLimits(cfg.motor, r).torqueAt(Math.abs(v) / r) - this.#drag() * r;
+    // The motor counts at the speed he travels: in a jump the free wheel spins up, and that says nothing about the landing.
+    const T = Math.max(0, Math.min(toes, motor)), h = Math.max(0.5, R.com.y - W.y);
+    const most = clamp(T / (m * g * h) + T / (all * r * g) - climb, -0.3, K.lean);
+    // Braking the same way through his heels, or with his shins on the rear pads. legs: what his legs can press there, N·m.
+    const heel = K.heels * Math.min(-R.legs[0].foot.back, -cfg.euc.pedalRear) * m * g * Math.sqrt(1 - climb * climb), B = Math.min(cfg.euc.pads ? K.legs : heel, K.back * motorLimits(cfg.motor, r).torqueAt(0));
+    const down = Math.sin(Math.atan(Math.min(G.hills(W.x + 0.3) - G.hills(W.x - 0.2), G.hills(x + 0.3) - G.hills(x - 0.2)) / 0.5));
+    let rear = v > 0 ? clamp(B / (m * g * h) + B / (all * r * g) + down, 0.05, K.lean) : K.lean;
+    // Down a steep slope the heels alone cannot hold him back even if he stands upright. So he either rests his shins
+    // on the rear pads and brakes, or leans forward and lets it run. In between he would tip over backwards.
+    const free = -down - heel * (1 / (m * g * h) + 1 / (all * r * g));
+    this.gap = cfg.euc.pads && v > 0.5 && down < -K.steep && free > -K.pad ? { from: -K.pad, to: free } : null;
+    rear = Math.min(rear, some);
+    if (this.gap) rear = Math.max(rear, K.pad + 0.02);
+    // What he sees ahead only takes back a lean forward, and never further than to standing.
+    this.#ease('front', Math.min(most, Math.max(calm, seen)), dt, start);
+    this.#ease('rear', rear, dt, start);
+  }
+
+  /** A limit moves, it does not jump: quickly when there is less room, slowly when there is more. */
+  #ease(key, to, dt, start) {
+    if (start || this[key] == null) this[key] = to;
+    else this[key] += clamp((to - this[key]) * POINTER.follow, -POINTER.close, POINTER.open) * dt;
+  }
+
+  /**
+   * The outline of all places his chest can be brought to, m from the anchor: by joints, pads and the present limits of the lean.
+   * The poses are worked out once, row by row, and the edge is read between them, so that it moves smoothly.
+   */
+  zone() {
+    const { rider: R } = this, K = POINTER, rows = 14, cols = 32, from = -K.lean, step = 2 * K.lean / cols, key = Math.round(this.stood * 100);
+    if (this.reach?.key !== key) {
+      this.reach = { key, rows: [] };
+      for (let i = 0; i <= rows; i++) {
+        const y = this.stand.y - K.tuck * i / rows - this.stood - 0.07, row = [];
+        for (let k = 0; k <= cols; k++) {
+          let lo = -1, hi = 1.2;
+          for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (R.zed(m, y).lean > from + k * step) hi = m; else lo = m; }
+          const c = R.chestOf(R.zed(lo, y));
+          row.push({ x: c.x + ANKLE_X, y: c.y + this.stood + 0.07 });
+        }
+        this.reach.rows.push(row);
+      }
+    }
+    const edge = (row, lean) => {
+      const at = clamp((lean - from) / step, 0, cols), k = Math.min(cols - 1, Math.floor(at)), f = at - k, a = row[k], b = row[k + 1];
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    };
+    const { rows: list } = this.reach, front = this.front ?? K.lean, rear = this.rear ?? K.lean;
+    return [...list.map((row) => edge(row, -rear)).reverse(), { x: this.stand.x, y: this.stand.y }, ...list.map((row) => edge(row, front))];
+  }
+
+
+  /**
+   * Where the pointer is now. Let go, it glides back to standing by itself and only then the keys take over, so he straightens
+   * up without a jerk and lands the jump he is in. A key ends it at once, but not in the air. null: the keys ride.
+   */
+  #pointer(dt) {
+    const { input: I, grab: q, stand } = this, K = POINTER;
+    if (I.chest) { if (q) q.ease = null; return I.chest; }
+    if (!q) return null;
+    const e = q.ease ??= { x: q.x, y: Math.min(q.y, stand.y), t: 0 }, k = Math.min(1, dt / K.glide);
+    if (this.airTime > 0) e.t = 0; else e.t += dt;
+    e.x += (stand.x - e.x) * k; e.y += (stand.y - e.y) * k;
+    const there = Math.hypot(q.x - stand.x, q.y - stand.y) < 0.03 && Math.abs(q.vy) < 0.2, key = I.lean || I.crouch || I.extend;
+    return e.t > (key ? 0 : there ? 0.15 : K.letGo) ? null : e;
+  }
+
+  /** One tick with the pointer held. No phases: contact, load and the pointer decide everything. */
+  #pull(dt, planted, H) {
+    const { wheel: W, chassis: B, rider: R, cfg, stand, stood, input: { careful } } = this, K = POINTER, start = !this.grab;
+    const pedalY = B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, under = this.groundAt();
+    // x, y: the pointer that the body follows, as the wanted one but no faster than a man can move.
+    const q = this.grab ??= { x: R.held.x - W.x, y: R.held.y - under, vx: 0, vy: 0, seen: H.y, at: this.t, pace: 0, climb: 0, flick: 0, flew: -9, rush: 0, tense: 0, tilt: null, lift: 0, brakes: false };
+    this.cruise = Math.abs(this.speed) < 0.8 ? 0 : this.speed; this.cruiseI = 0; this.heedV = null; this.extendHeld = true; // let go, and he holds this speed
+
+    // He pushes off as hard as the pointer was flicked up, not for as long as it stays up there: one flick, one jump.
+    if (H.y !== q.seen) { q.pace = (H.y - q.seen) / Math.min(0.05, Math.max(this.t - q.at, dt)); q.seen = H.y; q.at = this.t; } else if (this.t - q.at > 0.05) q.pace = 0;
+    q.climb += (q.pace - q.climb) * Math.min(1, dt / 0.02);
+    q.flick = Math.max(q.flick - dt / K.spent, K.eager * clamp((q.climb - K.calm) / (K.sharp - K.calm), 0, 1));
+    const leap = H.y > stand.y + 0.05 ? Math.min(1, q.flick) : 0, mix = (a, b) => a + (b - a) * leap;
+    const share = (R.totalMass + cfg.euc.mass) / R.totalMass, up = mix(K.up, K.leap * share) * share; // pushes harder off a heavy wheel
+
+    q.vx += clamp(clamp((H.x - q.x) * K.near, -K.vx, K.vx) - q.vx, -K.ax * dt, K.ax * dt);
+    // Within reach he starts and stops softly enough to keep the wheel on the ground. Above his reach there is nothing
+    // to stop for: his legs run out, and he takes off. Without a flick he stops at his full height, however high the pointer is.
+    // The limits are for his weight, not for his chest: near standing the hips drop much faster than the chest.
+    const px = q.x - ANKLE_X, py = q.y - stood - 0.07, gear = clamp((R.zed(px, py).high - R.zed(px, py - 0.01).high) / 0.01, 0.6, 4);
+    const low = stand.y - K.tuck, top = stand.y + K.over, gap = clamp(H.y, low, leap > 0 ? Infinity : stand.y) - q.y;
+    const vy = gap > 0 ? Math.min(up, Math.sqrt(2 * mix(K.stop, K.free) * gap), gap * K.near) : -Math.min(K.down / gear, Math.sqrt(2 * 14 * -gap), -gap * K.near);
+    q.vy += clamp(vy - q.vy, -K.drop / (q.vy > 0.3 ? 1 : gear) * dt, mix(K.push, K.kick) * dt);
+    if (q.y + q.vy * dt < low) q.vy = Math.max(0, (low - q.y) / dt);
+    // Off the ground he keeps his knees bent, whatever the pointer says: that is what he will land on.
+    if (this.airTime > 0.04 && q.y > stand.y - K.ready) q.vy = -Math.min(K.fold, (q.y - stand.y + K.ready) * 20);
+    if (q.y + q.vy * dt > top) { q.y = top; q.vy = 0; }
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    // Pressed down by a landing he gives way first and stands up from there. Only a flick makes him push against it.
+    if (this.airTime > 0.08) q.flew = this.t;
+    if (leap === 0 && this.airTime === 0) {
+      const real = R.held.y - under + (this.t - q.flew < 1 ? K.land : K.give);
+      if (q.y > real) { q.y += (real - q.y) * Math.min(1, dt / K.yield); q.vy = Math.min(q.vy, Math.max(0, R.com.vy)); }
+    }
+
+    // The place from the ankles, and no further out than he can be held up.
+    let x = q.x - ANKLE_X;
+    // Braking down a steep slope he stands up: with bent knees his shins do not reach the rear pads.
+    q.lift += clamp((this.gap && q.brakes ? Math.max(0, stand.y - 0.02 - q.y) : 0) - q.lift, -K.rise * dt, K.rise * dt);
+    const y = Math.max(q.y + q.lift - stood - 0.07, this.tall - K.tuck), lean = (at) => R.zed(at, y).lean, to = lean(x);
+    const calm = Math.max(0, lean(stand.x - ANKLE_X)), some = careful ? this.#carefulLimit() : Infinity;
+    if (R.com) this.#holds(dt, start, calm, Math.min(this.judgement.look().cap, some), some);
+    let want = clamp(to, -this.rear, Math.max(this.front, -this.rear));
+    if (this.gap && want > this.gap.from && want < this.gap.to) want = want < this.gap.to - K.run ? this.gap.from : this.gap.to;
+    q.brakes = !!this.gap && want <= this.gap.from;
+    // On steep ground he moves over to the pads without haste: falling onto them would overload the motor.
+    if (this.gap) want = q.tilt = (q.tilt ??= R.lean) + clamp(want - q.tilt, -K.settle * dt, K.settle * 2 * dt); else q.tilt = null;
+    if (Math.abs(to - want) > 1e-4) { let lo = -0.9, hi = 1.2; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (lean(m) > want) hi = m; else lo = m; } x = lo; }
+
+    q.rush = Math.max(clamp((Math.abs(q.vy) - K.from) / K.full, 0, 1), q.rush * (1 - dt / K.fade));
+    q.tense = this.airTime > 0 ? 0.15 : Math.max(0, q.tense - dt); this.squeeze = q.rush > 0.05 || q.tense > 0;
+    this.hopPhase = 'none'; this.seated = false;
+    const tip = this.#reflex(dt), swing = this.airTime === 0 ? (tip ? -tip : this.#risk()) : 0; this.saving = 0; this.doom = 0; // the arms are his own, the place of the chest is not
+    R.pull(dt, { x, y, rush: q.rush, K, swing, dip: clamp(-B.a - this.balancer.setpoint, 0, 0.3) }, { wheel: W, chassis: B, pedalY, planted, airborne: this.airTime > 0.005, footLoad: this.footLoad, most: Math.max(0, motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) - this.padHelp) });
+  }
+
+
   /** Turn player intent into rider targets. */
   #intent(dt) {
     const { rider: R, input: I, cfg } = this, v = this.speed;
@@ -530,7 +740,12 @@ export class Simulator {
     const { wheel: W, chassis: B, rider: R, cfg } = this;
     if (!this.fallen) {
       const planted = this.footLoad > 60 || this.steps < 50;
-      R.update(dt, this.#intent(dt), { wheel: W, chassis: B, pedalY: B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, planted, most: this.landed < FLIGHT.settle ? motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) : Infinity, airborne: this.airTime > (this.hopPhase === 'none' ? 0.01 : 0), footLoad: this.footLoad });
+      const hold = this.#pointer(dt);
+      if (hold) this.#pull(dt, planted, hold); else {
+        this.grab = null;
+        if (planted && this.airTime === 0) this.stood += (B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y - this.groundAt() - this.stood) * dt / 0.5; // the suspension settles under him
+        R.update(dt, this.#intent(dt), { wheel: W, chassis: B, pedalY: B.toWorld(0, cfg.euc.pedalY - cfg.euc.comY).y, planted, most: this.landed < FLIGHT.settle ? motorLimits(cfg.motor, 1).torqueAt(Math.abs(W.w)) : Infinity, airborne: this.airTime > (this.hopPhase === 'none' ? 0.01 : 0), footLoad: this.footLoad });
+      }
     }
     if (this.runner) {
       const sum = (list) => list.reduce((s, h) => s + h.force, 0), hits = (re) => sum(this.bodyHits.filter(([n]) => re.test(n)).map(([, h]) => h));
