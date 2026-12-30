@@ -1,79 +1,52 @@
-# Implementation Plan: Analog Controls
+# Implementation Plan: One Pointer for Every Control
 
-**Branch**: `003-analog-controls` | **Date**: 2026-12-27 | **Spec**: [spec.md](./spec.md)
+**Spec**: [spec.md](./spec.md) | **Date**: 2026-12-30 | **Status**: Not started. The specs come first; no code has been changed for it.
 
 ## Summary
 
-The player can ride by holding the mouse on the canvas, by a circle on a phone, or by tilting the phone. On the canvas the rider leans and crouches so that his head goes toward the pointer; inverse kinematics chooses that pose. The keyboard sets the same kind of head target. The circle and motion still map offset and tilt to lean, crouch and extend until they are moved onto the head. While the mouse is held, the pointer replaces the key head target. The start screen, How to ride, describes these mechanics. Motion permission is asked only from Allow tilt, after the screen has said why. On a phone held upright the gauges sit in a compact strip, the rider stays in the free scene, and the circle and buttons share the bottom band. The simulation stays headless.
+Mouse and phone tilt already move the pointer. The keys, and the rider when nothing is held, still have a control path of their own: `#intent()` and
+`Rider.update()`, with its own poses, jump phases, sitting mode and saving mode. That path is removed. What it knew about riding moves in front of the pointer.
 
-## Technical Context
+```text
+now:     keys ──► #intent ──► lean, crouch, phase ──► Rider.update ──► muscles
+         mouse, tilt ──► chest ──► #pull ──► Rider.pull ──► muscles
 
-**Language/Version**: JavaScript (ES2022 modules)
+target:  keys, rider himself, mouse, tilt ──► chest ──► #pull ──► Rider.pull ──► muscles
+```
 
-**Primary Dependencies**: None. Browser pointer events and `DeviceMotionEvent`
+## What happens to each piece
 
-**Storage**: None. A refused motion permission lasts for the session only
-
-**Testing**: `node --test` for mapping and rides; the page checked by hand
-
-**Target Platform**: Current desktop and phone browsers; Node 20+ for tests
-
-**Project Type**: Client-side web app, no server
-
-**Performance Goals**: Mapping once per frame; physics unchanged
-
-**Constraints**: Works offline; `file://` may lack motion; deterministic rides
-
-**Scale/Scope**: One mapping module, controls, circle, start-screen texts, motion permission, portrait layout
-
-## Constitution Check
-
-| Principle | Status |
+| Today, keys only | Becomes |
 |---|---|
-| I. Physics first | Pass. Analog only asks the rider to lean or crouch. Inverse kinematics chooses that pose. No force pulls the head to the pointer |
-| II. Deterministic | Pass. The simulator still reads only `input`. Same intent samples, same ride |
-| III. Headless and tested | Pass. Mapping is plain numbers; rides stay in Node |
-| IV. Simplicity | Pass. No packages. Circle and motion are page events |
-| V. Tunable, observable | Pass. Travel, dead zone and motion bands live with the mapping; lean remains on the gauges |
+| Lean from → ←, Shift, Ctrl, air | The place of that key (FR-231) |
+| Crouch from ↓ | The low place (FR-231) |
+| Jump phases load, push, carry, reach, absorb, stand | Removed. ↑ is a flick (FR-232) |
+| Sitting mode, hand on the shell | Removed as a mode. The place far behind and low; the hand follows from the place (FR-237) |
+| Speed hold | The rider moves the pointer (FR-234) |
+| Rolling down a steep hill with nothing held | He brakes to a stop, as with the mouse (FR-223) |
+| Awareness: brake, stand upright, bend the knees, duck, hop | The rider moves the pointer (FR-233) |
+| Easing off when the pedals rise | The rider moves the pointer (FR-235) |
+| Counter-lean and lower stance when balance goes | The rider moves the pointer (FR-235) |
+| Limits by slope, toes, pedal edge, motor | Removed. FR-213 has them for every control |
+| Folding at the hips to brake | Removed, see Open 6 in the spec |
+| Decision to jump off | Kept, outside of the control, and the same for every control (FR-238) |
+| Gliding back after the mouse is let go | No longer a special case: nobody holds the pointer (FR-216) |
 
-Re-checked after design: no violations. Scaling forward `lean` by its amount is a player-intent change, not a hidden hand.
+## Steps
 
-## Project Structure
+Each step ends with a measurement. If it fails, the next one does not start.
 
-### Documentation (this feature)
+1. **Baseline.** Record what the keys do today: speeding up, braking distance, jump height on every wheel, speed held on the flat and down 10 to 25 degrees, falls on rough roads, results of all missions.
+2. **Keys alone.** Awareness off, flat and sloping road. Gate: the tests of FR-211 to FR-213 still pass, SC-209, SC-211.
+3. **The rider himself.** Speed hold, raised pedals, balance, then awareness: brake, knees, duck, hop. Gate: falls on rough roads not above the baseline by more than 1 in 10.
+4. **Remove the old path**: `#intent()`, `Rider.update()` and what only they used. Gate: SC-206, SC-210.
+5. **Missions.** Run them all with the keys. A road that no longer fits gets a new `road` number, a laid-out one a small change. Gate: the tests of `specs/002-missions`.
+6. **Documents**: contract, data model and research of 001, `physics_rider.md`, help texts if a key does something else.
 
-```text
-specs/003-analog-controls/
-├── spec.md
-├── plan.md
-├── research.md
-├── data-model.md
-├── quickstart.md
-├── contracts/
-│   └── analog-intent.md
-├── checklists/requirements.md
-└── tasks.md
-```
+No long searches for settings. If a step cannot be passed by hand, it comes back to the user with the numbers.
 
-### Source Code (repository root)
+## Risks
 
-```text
-index.html                 circle markup, How to ride lines, Allow tilt
-src/ui/analog.js           offset, motion and mix; no DOM
-src/ui/controls.js         mouse, circle, motion, mix with keys
-src/ui/render.js           camera: screen pixels to world, for the mouse aim
-src/ui/main.js             pass the pointer world point into the aim; start screen and permission
-src/sim/rider.js           head pose and inverse kinematics
-src/sim/simulator.js       aimHead: world point to lean, crouch and extend
-src/ui/style.css           circle, compact portrait gauges, bottom band
-src/ui/locales/en.js, ru.js
-src/sim/simulator.js       forward lean uses the amount of input.lean
-tests/analog.test.js
-tests/ride.test.js         half lean, if a ride check is needed
-```
-
-**Structure Decision**: Same one-project layout. Dependencies stay `ui → game → sim → physics`. The page converts the pointer to a world point. The simulator answers with lean and crouch. The ride still reads only `input`.
-
-## Complexity Tracking
-
-None.
+- **Everything rides on it**: 24 uses of the keys in `tests/ride.test.js` alone, and every mission. There is no way to switch half of it.
+- **Awareness was tuned for the old jump.** The pointer jumps with another delay and other heights, so the moment to hop changes.
+- **City** has the least to spare. It brakes with a fold at the hips today, which the pointer has no place for.

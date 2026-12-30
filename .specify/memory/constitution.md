@@ -21,7 +21,7 @@ scenario test that measures it.
 
 ### IV. Simplicity
 Runs in a current desktop browser. No runtime dependencies, no framework, no build step needed for development.
-Graphics are primitive shapes only.
+Graphics are drawn by code, flat or 3D, without picture or model files.
 
 ### V. Tunable and Observable
 Physical parameters live in one config module in SI units. Player-facing ones are exposed in the UI, and the
@@ -44,5 +44,6 @@ This constitution overrides other practices. Amendments need a version bump and 
 
 Amendment 1.1.0: added the exception for the rider on foot, at the user's request.
 Amendment 1.2.0: added the `game` layer for missions and progress.
+Amendment 1.3.0: graphics may be 3D, still drawn by code, for the 3D look the user asked for.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.3.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-30

@@ -167,8 +167,8 @@ What he sees ahead limits the lean, bends his knees, makes him duck and hop. Wit
   is carried high with a folded knee, or it lands behind and pushes the runner forward.
 - **Falling body**: he also reacts when his own lean runs 8° past what he meant, and jumps at 17°, since on ice the body goes over while the pedals still look level.
 - **Run**: the standing leg turns a wanted ground push into joint torques; the feet are placed ahead to brake.
-- **Slopes**: with nearly straight legs the lower foot did not reach the ground in time, so every step ended lower than the last and he walked backwards down the hill for ever. Nearly stopped on a slope he now bends his knees more, and the outside hand that steadies him holds him there.
   Gait constants came from an automated search over simulated falls.
+- **Slopes**: with nearly straight legs the lower foot did not reach the ground in time, so every step ended lower than the last and he walked backwards down the hill for ever. Nearly stopped on a slope he now bends his knees more, and the outside hand that steadies him holds him there.
 - **Outside help**: with joint torques alone, clean exits worked up to 25 km/h, but only about half of the exits from a tipping wheel did.
   So the body is steadied from outside: fully up to 25 km/h, fading to nothing at 31 km/h.
 - **Result**: from a dead motor or an iced wheel, 59 of 60 test exits up to 25 km/h end standing. At 32 km/h and above none do.
@@ -228,9 +228,16 @@ The four-bar lever is the control: it moves on a similar arc but its axle stays 
 | No contact between the wheel and a rider who left it | He passes beside it; a side view cannot show that |
 | Rider and EUC figures are typical values | Not a model of a specific wheel |
 
+## Upright phones
+
+- **Problem**: the panel at the top left often covered the rider on small screens, while the bottom, below the road, was empty.
+- **Now** the panel is at the bottom, and the view is lifted so that the ground stays 45 px above it. Checked at 390×844, 360×640 and 320×568, in both languages.
+- **Charts** went into the same panel, in two columns, and replaced the numbers they show.
+- **Held sideways** the old layout remains: the panel at the top left is partly under the buttons. Not solved.
+
 ## Delivery
 
-ES modules need a server, so `npm run build` packs everything into `dist/eucsy.html`, which opens with a double-click.
+ES modules need a server, so `npm run build` packs everything into `dist/eucsy.html`, which opens with a double-click. `npm run pages` publishes the same file on GitHub Pages.
 
 ## Tilt sensor
 

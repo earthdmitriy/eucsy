@@ -15,13 +15,13 @@ const keysOf = (node, prefix = '') => {
 const latin = /[A-Za-z]{2,}/;
 const bumps = thing('bumps', 0.05, 'grass');
 
-test('the Russian pack has every English key', () => {
+test('FR-226: the Russian pack has every English key', () => {
   const lookup = (pack, key) => key.split('.').reduce((o, k) => o?.[k], pack);
   const missing = keysOf(en).filter((k) => lookup(ru, k) == null);
   assert.deepEqual(missing, []);
 });
 
-test('a hidden row of bumps is a key, and Russian has no leftover English', () => {
+test('FR-226: a hidden row of bumps is a key, and Russian has no leftover English', () => {
   const msg = line('say.hit', { name: bumps, times: '3' });
   setLang('en');
   assert.equal(say(msg), 'The wheel hit a row of 5 cm bumps, hidden in the grass, with 3 times its normal load.');
@@ -31,7 +31,7 @@ test('a hidden row of bumps is a key, and Russian has no leftover English', () =
   assert.equal(latin.test(ru), false);
 });
 
-test('body hits, surfaces and wading stay inside the language pack', () => {
+test('FR-226: body hits, surfaces and wading stay inside the language pack', () => {
   setLang('ru');
   const lines = [
     line('say.bodyHit', { part: 'back' }),

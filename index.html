@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="src/ui/style.css">
 </head>
 <body>
+<canvas id="deep" aria-hidden="true" hidden></canvas>
 <canvas id="scene" data-i18n-aria="app.scene" aria-label="Side view of the ride"></canvas>
 
 <section id="gauges" data-i18n-aria="app.data" aria-label="Ride data">
@@ -41,6 +42,7 @@
     <button data-act="slow"><span data-i18n="bar.slow">Slow motion</span> <kbd>T</kbd></button>
     <button data-act="forces"><span data-i18n="bar.forces">Forces</span> <kbd>F</kbd></button>
     <button data-act="data"><span data-i18n="bar.data">Gauges</span> <kbd>G</kbd></button>
+    <button data-act="look" hidden><span data-i18n="bar.look">3D</span> <kbd>V</kbd></button>
   </nav>
   <div id="corner">
     <button data-act="howto"><span data-i18n="menu.howto">Help</span></button>

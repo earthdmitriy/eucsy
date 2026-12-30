@@ -17,6 +17,7 @@ Twelve rigid bodies, each with its own mass and moment of inertia. For 75 kg and
 | Forearm with hand, each | 1.7 kg | 0.02 |
 
 - They are joined at ankles, knees, hips, neck, shoulders and elbows. Knees, hips, neck and elbows have anatomical stops.
+- Other bodies differ from this one: weight moves between trunk, legs and arms with fat, muscle and sex, legs get stronger with muscle, and he holds himself stiffer the heavier and taller he is. The figure behind it is worked out so that its volume weighs what is set.
 - Muscles are torques at the joints with a limited strength. Each pushes both neighbours, equally and in opposite directions. The rider can therefore move his parts against each other, but cannot push himself off thin air.
 - Because every part has its own inertia, a quick movement of one part is felt by the others. This is what hips and arms are for, below.
 - Height and weight are settings; the parts follow from them.

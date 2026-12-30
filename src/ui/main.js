@@ -10,14 +10,15 @@ import { fromQuery, toQuery } from './settings.js';
 import { buildMissions, clock, doneCard, introCard, titleOf } from './story.js';
 
 const $ = (s) => document.querySelector(s);
-const cfg = fromQuery(location.hash.slice(1)); // the free ride
-if (!location.hash.includes('terrain.seed')) cfg.terrain.seed = randomSeed();
+const asked = location.hash; // as the page was opened: the first ride writes its own address over it
+const cfg = fromQuery(asked.slice(1)); // the free ride
+if (!asked.includes('terrain.seed')) cfg.terrain.seed = randomSeed();
 let storage = null;
 try { storage = localStorage; } catch { /* the browser forbids it: progress lasts until the page is closed */ }
 const progress = new Progress(storage, MISSIONS);
-const START = 'eucsy.start.v1';
+const START = 'eucsy.start.v1', LOOK = 'eucsy.look.v2'; // v1 was the trial with one mission
 
-const view = new Renderer($('#scene')), traces = new Traces($('#traces'));
+const view = new Renderer($('#scene'), $('#deep')), traces = new Traces($('#traces'));
 // On an upright phone the ride data is a panel at the bottom, and the view makes room for it.
 const upright = matchMedia('(orientation: portrait) and (max-width: 760px)'), room = () => {
   const panel = $('#gauges'), charts = $('#traces'), inside = upright.matches;
@@ -29,6 +30,8 @@ new ResizeObserver(room).observe($('#gauges')); room(); addEventListener('resize
 let noticed = -1, dived = false, kick = 0, sim, paused = false, slow = false, data = null; // data: charts and extra gauges; null: shown in free rides only
 let mission = null, run = null, counted = false; // the mission being ridden, this attempt, and whether it counts as a try yet
 let rideWheel = null; // the preset chosen on the mission card
+let look = null; // 'flat' if the player does not want depth
+try { look = storage?.getItem(LOOK) ?? null; } catch { /* ignore */ }
 let starting = false, booted = false, tab = 'missions', lastDone = null, startTab = 'ride';
 
 function newRide() {
@@ -38,7 +41,7 @@ function newRide() {
   }
   sim = new Simulator(mission ? missionConfig(mission, progress.level, rideWheel) : cfg);
   run = mission ? new MissionRun(mission) : null; counted = false;
-  view.goal = mission?.distance ?? null;
+  view.goal = mission?.distance ?? null; view.deepOn = look !== 'flat';
   traces.clear(); dived = false; noticed = -1;
   view.snap(sim);
   paused = false;
@@ -139,8 +142,8 @@ function hideStart() {
 /** A link to a free ride or an open mission leads there; otherwise the story goes on where it stopped. */
 function boot() {
   booted = true;
-  const linked = MISSIONS.find((m) => location.hash === `#mission=${m.id}` && progress.open(m.id));
-  if (location.hash.includes('=') && !location.hash.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
+  const linked = MISSIONS.find((m) => asked === `#mission=${m.id}` && progress.open(m.id));
+  if (asked.includes('=') && !asked.startsWith('#mission=')) { newRide(); panelOpen(true); } else {
     mission = linked ?? progress.next ?? MISSIONS[0]; rideWheel = mission.wheel;
     if (progress.count || linked) pick(mission); else { newRide(); panelOpen(true); }
   }
@@ -175,6 +178,11 @@ const actions = {
   slow() { slow = !slow; },
   forces() { view.forces = !view.forces; },
   data() { data = !(data ?? !mission); },
+  look() {
+    if (view.deep === null) return;
+    view.deepOn = !view.deepOn; look = view.deepOn ? 'deep' : 'flat';
+    try { storage?.setItem(LOOK, look); } catch { /* ignore */ }
+  },
   howto() { showStart(); },
   begin() { hideStart(); },
 };
@@ -271,6 +279,7 @@ function hud() {
   $('[data-act=pause]').classList.toggle('on', paused);
   $('[data-act=slow]').classList.toggle('on', slow);
   $('[data-act=forces]').classList.toggle('on', view.forces);
+  $('[data-act=look]').classList.toggle('on', view.deepOn); $('[data-act=look]').hidden = view.deep === null;
   $('#save').hidden = !m.saving || m.fallen;
   if (m.notice && !m.fallen) { noticed = sim.t; const note = say(m.notice); if ($('#notice').textContent !== note) $('#notice').textContent = note; }
   $('#notice').hidden = m.fallen || sim.t - noticed > 0.7; // stays long enough to read
@@ -308,7 +317,7 @@ function frame(now) {
   const real = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   if (paused || waiting() || sim.fallen) controls.tilt.center(); // the way the phone is held when the ride goes on is standing
   if (!paused && !waiting()) advance(real * (slow ? 0.2 : 1));
-  view.mouse = controls.mouse; view.steered = controls.mouse.active || controls.tilt.on; view.draw(sim, real); traces.draw(); hud();
+  view.mouse = controls.mouse; view.steered = controls.mouse.active || controls.tilt.on; view.roll = controls.tilt.roll(real); view.draw(sim, real, paused || waiting() ? 0 : real * (slow ? 0.2 : 1)); traces.draw(); hud();
   requestAnimationFrame(frame);
 }
 

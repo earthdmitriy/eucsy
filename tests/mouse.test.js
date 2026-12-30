@@ -66,31 +66,56 @@ test('FR-216: let go, he comes back to standing smoothly and keeps the ride', ()
   assert.equal(s.grab, null, 'a key takes over at once');
 });
 
-test('FR-206: awareness takes back only a lean forward, never past standing', () => {
-  const lean = (cap, x) => {
+test('FR-206: beyond what he finds safe he follows the pointer half way, and never further back than to standing', () => {
+  const ride = (cap, x) => {
     const s = make('cityPlus', {}, 1); upTo(s, 4);
     s.judgement.look = () => ({ cap, floor: -Infinity });
     point(s, x); advance(s, 0.8);
-    return s.rider.leanTarget;
+    return { lean: s.rider.leanTarget, zones: s.zones(), front: s.front };
   };
-  assert.ok(lean(-0.3, 0.3) < lean(Infinity, 0.3) - 0.05);
-  assert.ok(Math.abs(lean(-0.3, 0) - lean(Infinity, 0)) < 0.02);
-  assert.ok(Math.abs(lean(-0.3, -0.2) - lean(Infinity, -0.2)) < 0.02);
+  const free = ride(Infinity, 1), scared = ride(-0.3, 1), stand = ride(Infinity, 0);
+  assert.ok(Math.abs(scared.lean - (stand.lean + free.lean) / 2) < 0.04, `${scared.lean} between ${stand.lean} and ${free.lean}`);
+  assert.ok(Math.abs(ride(-0.3, 0).lean - stand.lean) < 0.02);
+  assert.ok(Math.abs(ride(-0.3, -0.2).lean - ride(Infinity, -0.2).lean) < 0.02);
+  const right = (points) => Math.max(...points.map((q) => q.x));
+  assert.ok(right(scared.zones.safe) < right(scared.zones.reach) - 0.2, 'the safe part is smaller');
+  assert.ok(Math.abs(right(scared.zones.reach) - right(free.zones.reach)) < 0.05, 'what he can reach does not depend on what he sees');
+});
+
+test('FR-240: he goes down until his heels would lift, and that is low enough to press the front pads on a climb', () => {
+  for (const [w, low] of [['cityPlus', 0.3], ['offroad', 0.3], ['road', 0.2]]) {
+    const s = make(w, slope(30));
+    let shin = 0, pads = 0;
+    while (s.wheel.x < 45 && s.t < 30 && !s.fallen) {
+      point(s, s.wheel.x < 13 ? (s.speed < 3.3 ? 0.35 : 0.02) : 1, -low); s.step();
+      if (s.rider.pose) shin = Math.max(shin, s.rider.pose.shin);
+      if (s.wheel.x > 25) pads = Math.max(pads, s.padHelp);
+    }
+    assert.ok(!s.fallen && s.wheel.x >= 45, `${w}: ${s.wheel.x.toFixed(0)} m`);
+    assert.ok(pads > 20, `${w}: ${pads.toFixed(0)} N·m from the pads`);
+    assert.ok(shin < 36 * Math.PI / 180, `${w}: shin ${(shin * 57.3).toFixed(0)}°`);
+  }
 });
 
 test('FR-221: the zone moves smoothly, wherever the pointer is and whatever the ground does', () => {
   for (const w of ['city', 'offroad']) {
     const s = make(w, { roughness: 0.45, obstacles: true, seed: 5 }, 0.7);
-    let last = null;
+    let last = null; const reach = JSON.stringify(s.zones().reach.map((p) => p.x));
     while (s.t < 20 && !s.fallen) {
       point(s, Math.max(-0.3, Math.min(0.35, 0.1 * (5 - s.speed) + 0.03 + 0.05 * Math.sin(3 * s.t))), -0.1); // back and forth over neutral
       advance(s, 0.016);
-      const x = s.zone().map((p) => p.x);
+      const zones = s.zones(), x = zones.safe.map((p) => p.x);
+      assert.equal(JSON.stringify(zones.reach.map((p) => p.x)), reach, 'the outline keeps its shape');
       if (last) x.forEach((v, i) => assert.ok(Math.abs(v - last[i]) < 0.07, `${w} at ${s.t.toFixed(2)} s: ${(Math.abs(v - last[i]) * 100).toFixed(0)} cm in a frame`));
       last = x;
     }
     assert.ok(s.t > 5);
   }
+  // On a climb, standing: more than half of the lean ahead could not be held. On the flat all of it can.
+  const flat = make('cityPlus'), hill = make('cityPlus', slope(30));
+  upTo(flat, 4); point(flat, 0); advance(flat, 1);
+  while (hill.wheel.x < 25 && hill.t < 20) { point(hill, Math.max(-0.3, Math.min(0.3, 0.1 * (5 - hill.speed) + 0.03))); hill.step(); }
+  assert.equal(flat.zones().loose.length, 0); assert.equal(hill.zones().loose.length, 1);
 });
 
 test('FR-223: stopped on a steep descent, he gets going again once the pointer is ahead', () => {

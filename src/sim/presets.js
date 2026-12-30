@@ -30,3 +30,26 @@ export const applyPreset = (cfg, key) => { for (const [path, v] of Object.entrie
 
 /** Which preset the setup matches exactly, or '' for a custom wheel. */
 export const currentPreset = (cfg) => Object.keys(PRESETS).find((k) => Object.entries(PRESETS[k].set).every(([p, v]) => get(cfg, p) === v)) ?? '';
+
+/**
+ * Ready-made riders: height, m, weight, kg, muscle and sex. bob: the average one, who rides the missions. wheels: the only ones offered to him.
+ * How to make another one: specs/004-visuals/characters.md.
+ */
+const rider = (height, mass, muscle, sex) => ({ 'rider.height': height, 'rider.mass': mass, 'rider.muscle': muscle, 'rider.sex': sex, 'rider.own': false });
+export const RIDERS = {
+  bob: { set: rider(base.rider.height, base.rider.mass, base.rider.muscle, base.rider.sex) },
+  max: { set: rider(1.95, 115, 1.45, 'man') },
+  boris: { set: rider(1.76, 110, 0.25, 'man') },
+  lena: { set: rider(1.6, 45, 0.35, 'woman'), wheels: ['city', 'cityPlus'] },
+};
+
+/** Puts a ready-made rider on the wheel. If that wheel is not for him, or a home-made one is heavier than his, he gets the last one of his own. */
+export function applyRider(cfg, key) {
+  const { set: values, wheels } = RIDERS[key], now = currentPreset(cfg);
+  for (const [path, v] of Object.entries(values)) set(cfg, path, v);
+  const last = wheels && PRESETS[wheels.at(-1)].set['euc.mass'];
+  return wheels && (now ? !wheels.includes(now) : cfg.euc.mass > last) ? applyPreset(cfg, wheels.at(-1)) : cfg;
+}
+
+/** Which ready-made rider this is exactly, or '' for one of the player's own: chosen as such, or with other numbers than theirs. */
+export const currentRider = (cfg) => Object.keys(RIDERS).find((k) => Object.entries(RIDERS[k].set).every(([p, v]) => get(cfg, p) === v)) ?? '';

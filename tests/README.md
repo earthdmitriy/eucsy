@@ -42,14 +42,16 @@ With `--dt=0.005` it ends with `, dt 0.005`.
 |---|---|
 | `euc.test.js` | Wheel, motor, presets, sensors, momentum |
 | `ride.test.js` | Lean, hold, jump, fall, careful riding |
-| `mouse.test.js` | Riding with the mouse: up and down, one flick one jump, steep slopes, letting go, awareness |
+| `mouse.test.js` | Riding with the mouse: up and down, one flick one jump, steep slopes, letting go, awareness, how low he goes |
+| `deep.test.js` | 3D picture: camera, the drawn body, road, covers and low signs against the simulation, every rider and every place as a mesh |
+| `riders.test.js` | Figure from height, weight, muscle and sex; every rider on his wheels; Max against Boris |
 | `terrain.test.js` | Seed, roughness, obstacles |
 | `environment.test.js` | Surfaces, weather, tyre, air |
 | `suspension.test.js` | Suspension types and bump shock |
 | `axle.test.js` | Lever axle and back-EMF |
 | `bail.test.js` | Save, jump-off, fall report |
 | `onfoot.test.js` | Coming to a stand on a slope after leaving the wheel |
-| `tilt.test.js` | Phone tilt to pointer: any way of holding it, dead zones, shove up |
+| `tilt.test.js` | Phone tilt to pointer: any way of holding it, leaning as far as the phone, the picture level with the real horizon, what it ignores, moving it up and down, the Jump button |
 | `judgement.test.js` | Awareness and experience |
 | `settings.test.js` | Address round trip and clamps |
 | `i18n.test.js` | English and Russian packs |

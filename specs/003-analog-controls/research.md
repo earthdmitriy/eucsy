@@ -142,6 +142,51 @@ With the pointer 5, 12, 30 cm or far behind neutral, City+ and Offroad at 10, 15
 
 **Stuck on a steep descent.** He chose between braking and going by how near the pointer was to the lean that lets it run, 12 to 15 degrees. A pointer a little ahead therefore braked, and after a stop he hung on the pads. Now anything clearly ahead of standing means go. The rule also holds at a standstill, and he moves over to either side at the same speed: faster, and City+ fell back onto the pads. The wheel first rolls back under him, at up to 8 km/h for about a second.
 
+**After the zone was smoothed** City+ falls more often when it enters the 30 degree climb at 20 km/h: with the pointer 25 cm or far ahead, standing. Holding the speed it still gets up. Limits that move faster, 4 rad/s, did not help and made the zone restless.
+
+**Checked again on 30 December**: up and down within reach 0 falls of 192 on every wheel; single jumps 1 fall of 18 on City, none on the others; random paths 0 of 10; flicks above reach, repeated, 116, 30, 24 and 28 falls of 192 on City, City+, Offroad and Road.
+
+**He could not crouch enough to press the pads on a climb.** The lower edge was not the reason, but the shin: the pose was searched only up to 24° of shin, and the front pad of City+ is met at about 25°. The limit is now the ankle: 35° between shin and foot, beyond which the heel lifts. Published values with a bent knee differ a lot from person to person, roughly 30 to 45°, so 35° is a choice. The knees close to about 120°, on City to about 95°: deeper he fell in 4 to 8 of 192 up and down patterns there. The trunk bows to 75° at most.
+
+**How hard he presses the pads.** With the full 35° he pressed the shins far into the pads also where he did not need to, and fell on Downhill when crouched. Now the pointer asks for no more than 7° beyond first contact. Tried 0, 3, 7 and 10°: with 0 to 3 Offroad hardly gets up 30° when crouched, with 10 Downhill gets worse again (falls in 5 of 18 rides, against 1 fall and 1 stop).
+
+**Climbing 30° with the pointer far ahead**, crouched by 20 to 45 cm, entering at 8 to 20 km/h: 12 of 16 rides get up on City+, 11 on Offroad, 2 on Road. Before nearly all stopped or fell.
+
+**The zone shrank without a colour.** Holding on by feet, pads and motor was drawn as if his reach got smaller. On the 30° climb standing it takes the lean from 27° to 8°, less than awareness does (9°), and it begins 0.6 s before the slope. With the shins pressed into the pads it is 20 to 28°. Now the outline never changes, and what is taken away is coloured.
+
+**Half way beyond the safe lean.** Awareness used to stop him at the safe lean whatever the player did. On Normal all missions still pass at a third or two thirds of the usual speed, but not After camping: there he comes to a soft patch at 64 m, and who pushes on into it is thrown forward. With the pointer kept inside the safe zone and the knees bent by 30 cm it passes at 22 to 29 km/h (FR-210 holds that way). At a third of the speed the script also gets stuck in After storm and is too slow in Mountain park and No sleep; at two thirds they pass.
+
+**Checked again**: up and down within reach 0 falls of 192 on City, City+, Offroad and Road; single jumps 1 fall of 18 on City; repeated flicks above reach 124, 38, 42 and 46 falls of 192.
+
+## Phone tilt
+
+| | First version | Now |
+|---|---|---|
+| Sideways | 1.1 m per rad | 2.2 m per rad; 1.5° ignored |
+| Pitch | 1.2 m per rad, 5° ignored | 2.4 m per rad, 3° ignored |
+| Up and down | A shake of 8 m/s² straightened his legs | 6 cm of pointer per m/s², the other way: phone up, pointer down; 0.8 m/s² ignored |
+
+- **A shake was a sign for a jump at first**, played by itself: knees, then a flick. It was wrong: any shake started it, and what he did had nothing to do with the movement. Now the push of the phone is simply added to the tilt, as if his body hung on the phone.
+- **It is felt at once and fades in 0.15 s.** Without the fade the pointer went back before his body could follow, and dipping and lifting gave no jump on Offroad and Road.
+- **Measured** on City, City+, Offroad and Road: dip 12 cm and lift 25 cm: 20, 16, 12 and 10 cm of air. A lift of 30 cm in 0.5 s: 18, 13, 6 and 7. Putting it down or trembling: none.
+- **The Jump button** still bends his knees first, for up to 0.6 s. The shorter the crouch, the lower the jump.
+- **Neutral**: some hold the phone flat, others upright, so the player sets the pitch with a button.
+- Phones give their sensors only to pages opened over https, some only after a tap and a question.
+- **The phone as his body** (31 December), the user's idea: "tilt right/left should control the lean of rider, but horizon ingame should stay aligned to horizon IRL, so rider will stay aligned to screen orientation". Before, sideways counted from the start of the ride and moved the chest by 2.2 m per radian, about 1.6 times as far as a body that leans like the phone. Now it is one to one, from the real horizon, and the picture turns the other way. So the control is weaker than before, but it says exactly what it does.
+- **What is the turn of a phone?** The angle of gravity in the plane of the screen. A phone at 45° gives it well; lying flat it is noise. From 24° to 9° of pitch it goes over to how far the side hangs down, and the picture stops turning.
+- **Pitch** had to be freed of the turn: a phone turned like a wheel lowers its top edge, which read as bent knees.
+
+## Why the keys go through the pointer after all
+
+On 28 December the keys were left alone, because they worked and the missions fitted them. That left two ways to ride:
+
+- A key test says nothing about the mouse. On Downhill he fell, and later got stuck, only with the mouse, while the key rides passed.
+- The same rule exists twice: lean limits, slopes, balance, landing. A fix in one path does not reach the other.
+- Some things exist in one path only. With the mouse he never decides early to jump off.
+- Between the two there has to be a handover, which needed a glide of its own.
+
+What must not come back is the fault of the first attempt: helpers that change the pose after it was found. So all help for the keys, braking, hopping, easing off, saving his balance, happens before the pointer, and nothing after it.
+
 ## Camera
 
 The camera of the keys looks ahead and backs off with speed. At 20 km/h it moves the rider 39 cm back on the screen, more than a full lean. With the mouse held the anchor therefore stays at one place on the screen and the scale is fixed. Tried on 27 December: with the cursor left 25 px ahead for 12 s the lean stayed even.

@@ -1,6 +1,7 @@
 import { Body } from '../physics/body.js';
 import { Pin, Muscle, AngleLimit } from '../physics/constraints.js';
 import { momentum } from '../physics/world.js';
+import { figure } from './figure.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (v, to, step) => v + clamp(to - v, -step, step);
@@ -21,10 +22,12 @@ const SEG = {
 };
 /** Leaning back: how far the trunk folds, rad; how fast it goes down and comes up, rad/s; how far back the hands fly, rad; and how little he may still lean forward, rad, before he starts. */
 const FOLD = { hips: 0.3, down: 4, up: 1.5, hands: 1, from: 0.08 };
+const WHOLE = Object.entries(SEG).reduce((s, [k, p]) => s + p.m * (k === 'torso' || k === 'head' ? 1 : 2), 0);
 const ANKLE_H = 0.07;
 const ZED = 1.5;    // steered by the pointer, the trunk tilts this much for every rad of the shin: that leaves one pose for each place of the chest
 const CHEST = 0.7;  // the point the pointer holds, as a share of the trunk from the hips
 export const ANKLE_X = -0.055; // ankle sits behind the axle so the foot is centred on it
+export const ANKLE_MAX = 35 * Math.PI / 180; // his shin leans no further over a flat foot: then the heel would leave the pedal
 
 /** How far the arms swing forward for a given crouch, rad. */
 const armReach = (c) => 1.3 * Math.max(0, c - 0.1);
@@ -35,22 +38,28 @@ const armReach = (c) => 1.3 * Math.max(0, c - 0.1);
  * All control is by joint torque.
  */
 export class Rider {
+  shinMax = ANKLE_MAX; // the furthest his shins lean forward, rad. Front pads may stop them earlier
   constructor(cfg, world, pedalX, pedalY, axleX, pedal = { rear: -1, front: 1 }) {
     this.cfg = cfg;
     const H = cfg.height, M = cfg.mass;
     this.len = Object.fromEntries(Object.entries(SEG).map(([k, s]) => [k, s.len * H]));
     const build = Math.sqrt(M / (H * H) / 23.7); // how much wider than average: weight for his height
     this.wide = Object.fromEntries(Object.entries(SEG).map(([k, s]) => [k, s.wide * build]));
-    this.mass = Object.fromEntries(Object.entries(SEG).map(([k, s]) => [k, s.m * M]));
+    // His own body moves weight between the parts and makes him stronger or weaker. The average rider has just the shares above.
+    const F = this.figure = figure({ height: H, mass: M, muscle: cfg.muscle, woman: cfg.sex === 'woman' });
+    const parts = Object.entries(SEG).map(([k, s]) => [k, s.m * F.share[k], k === 'torso' || k === 'head' ? 1 : 2]), whole = parts.reduce((s, [, m, n]) => s + m * n, 0) / WHOLE;
+    this.mass = Object.fromEntries(parts.map(([k, m]) => [k, m / whole * M]));
+    this.middle = { ...Object.fromEntries(Object.entries(SEG).map(([k, s]) => [k, s.com])), torso: clamp(SEG.torso.com * F.middle, 0.35, 0.62) };
+    this.strength = F.strength; this.tone = F.tone; this.drive = F.strength / F.tone; // he stands by tone, but jumps by strength
     this.bodies = []; this.muscles = []; this.joints = [];
     this.lean = 0; this.leanTarget = 0; this.crouch = 0.1; this.straight = 0; this.upright = 0; this.load = cfg.mass * 9.81;
     this.limp = false; this.swing = 0; this.fold = 0;
     this.pose = this.#solvePose(0.1, 0);
 
     const seg = (name, key, x, y, f, up = 1) => {
-      const L = this.len[key], m = this.mass[key], d = SEG[key].com * L * up;
+      const L = this.len[key], m = this.mass[key], at = this.middle[key], d = at * L * up;
       const b = new Body(name, m, m * L * L / 11, x + Math.sin(f) * d, y + Math.cos(f) * d, -f);
-      b.len = L; b.wide = this.wide[key]; b.lo = -SEG[key].com * L * up; b.hi = (1 - SEG[key].com) * L * up; // proximal and distal ends on local y
+      b.len = L; b.wide = this.wide[key]; b.lo = -at * L * up; b.hi = (1 - at) * L * up; // proximal and distal ends on local y
       this.bodies.push(b);
       return b;
     };
@@ -77,21 +86,23 @@ export class Rider {
       limit(s, t, 0, 2.5);
       return {
         foot, shin: s, thigh: t,
-        ankle: muscle(foot, s, { kp: 30, kd: 6, max: 120 }),
-        knee: muscle(s, t, { kp: 450, kd: 32, max: 330 }),
+        ankle: muscle(foot, s, { kp: 30 * this.tone, kd: 6 * this.tone, max: 120 * this.strength }),
+        knee: muscle(s, t, { kp: 450 * this.tone, kd: 32 * this.tone, max: 330 * this.strength }),
       };
     });
 
     this.torso = seg('torso', 'torso', hip.x, hip.y, torso);
     for (const l of this.legs) {
       pin(l.thigh, 0, l.thigh.hi, this.torso, 0, this.torso.lo);
-      l.hip = muscle(l.thigh, this.torso, { kp: 900, kd: 60, max: 280 });
+      l.hip = muscle(l.thigh, this.torso, { kp: 900 * this.tone, kd: 60 * this.tone, max: 280 * this.strength });
       limit(l.thigh, this.torso, -2.4, 0.35);
     }
     const sh = this.torso.toWorld(0, this.torso.hi);
     this.head = seg('head', 'head', sh.x, sh.y, torso * 0.3);
     pin(this.torso, 0, this.torso.hi, this.head, 0, this.head.lo);
-    this.neck = muscle(this.torso, this.head, { kp: 90, kd: 5, max: 50 });
+    // The table counts no neck between trunk and head. What is missing to his height is only added to where the head ends.
+    this.head.hi += H - ANKLE_H - (this.len.shin + this.len.thigh + this.len.torso + this.len.head);
+    this.neck = muscle(this.torso, this.head, { kp: 90 * this.tone, kd: 5 * this.tone, max: 50 * this.tone });
     limit(this.torso, this.head, -0.7, 1.3);
 
     const shoulderY = this.torso.hi - 0.05;
@@ -134,7 +145,7 @@ export class Rider {
     add(2 * m.foot, 0.055, -0.035);
     add(2 * m.shin, kx * SEG.shin.com, ky * SEG.shin.com);
     add(2 * m.thigh, kx + t.x * l.thigh * SEG.thigh.com, ky + t.y * l.thigh * SEG.thigh.com);
-    add(m.torso, hx + b.x * l.torso * 0.5, hy + b.y * l.torso * 0.5);
+    add(m.torso, hx + b.x * l.torso * this.middle.torso, hy + b.y * l.torso * this.middle.torso);
     add(m.head, hx + b.x * (l.torso + l.head * 0.5), hy + b.y * (l.torso + l.head * 0.5));
     add(top, hx + b.x * arm + 0.3 * Math.sin(reach), hy + b.y * arm);
     return { x: X / M, y: Y / M };
@@ -195,7 +206,7 @@ export class Rider {
       // same speed: pushing off with the weight on the heels, landing with it spread over the foot.
       const push = hop === 'push' || hop === 'carry', land = hop === 'reach' || hop === 'absorb';
       const share = push ? -1 : land ? 0.9 : 0; // how much of the extra load the ankle answers
-      ankle = (M * g + share * (this.load - M * g)) * (com.x - ax) + (push ? 0 : 1900) * (phi - this.leanTarget) + (land ? 825 : push ? 220 : 330) * rate;
+      ankle = (M * g + share * (this.load - M * g)) * (com.x - ax) + (push ? 0 : 1900) * this.tone * (phi - this.leanTarget) + (land ? 825 : push ? 220 : 330) * this.tone * rate;
       // An ankle can only push as hard as the foot can carry: more would tip the foot over its
       // heel or toes. Beyond that the pads have to help.
       const foot = this.legs[0].foot;
@@ -217,7 +228,7 @@ export class Rider {
       // Soft knees with enough tone to carry the static load at the wanted bend: the load line
       // runs from axle to centre of mass, and its distance from the knee sets the torque.
       const hold = 0.5 * upper * g * (ANKLE_X + Math.sin(p.shin) * this.len.shin - Math.tan(this.leanTarget) * (ANKLE_H + Math.cos(p.shin) * this.len.shin));
-      const knee = power > 1 ? power * 2.4 : 1 + 1.4 * Math.max(0, this.crouch - 0.1) + 3 * this.straight; // hop hard, brace when low, lock when straight
+      const knee = power > 1 ? power * this.drive * 2.4 : 1 + 1.4 * Math.max(0, this.crouch - 0.1) + 3 * this.straight; // hop hard, brace when low, lock when straight
       l.knee.rate = l.hip.rate = 0;
       l.knee.gain = knee;
       // Posture is corrected slowly, so the average bend holds while quick hits still flex the knee.
@@ -225,8 +236,8 @@ export class Rider {
       if (planted && power === 1 && brace === 1) l.trim = clamp((l.trim ?? 0) + (p.shin - p.thigh - bend) * 1.5 * dt, -0.15, 0.15);
       l.knee.target = p.shin - p.thigh + (l.trim ?? 0) - (planted ? hold / (l.knee.kp * knee) : 0);
       l.hip.target = p.thigh - p.torso;
-      l.hip.gain = power;
-      l.hip.max = 280 * strength; l.knee.max = 330 * strength;
+      l.hip.gain = power > 1 ? power * this.drive : power;
+      l.hip.max = 280 * strength * this.strength; l.knee.max = 330 * strength * this.strength;
       l.knee.brace = l.hip.brace = brace;
     }
     this.neck.target = p.torso * 0.75;
@@ -275,7 +286,7 @@ export class Rider {
   /** The one pose with the ankles in place and the chest at (x, y) from them. */
   zed(x, y) {
     const N = this.rest ??= this.#solvePose(0.1, 0), f = (s) => this.#two(s, x, y).torso - N.torso - ZED * (s - N.shin);
-    let lo = -0.14, hi = 0.42;
+    let lo = -0.14, hi = this.shinMax < ANKLE_MAX ? this.shinMax : ANKLE_MAX + 0.1; // a little beyond, so that the limit can be found
     if (f(lo) <= 0) hi = lo; else if (f(hi) >= 0) lo = hi;
     for (let i = 0; i < 14 && hi > lo; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
     const p = this.#two((lo + hi) / 2, x, y), c = this.#com(p.shin, p.thigh, p.torso, 0.3);
@@ -299,12 +310,12 @@ export class Rider {
     this.kneeRate = (this.kneeRate ?? 0) + (turn(p.shin - p.thigh, old.shin - old.thigh) - (this.kneeRate ?? 0)) * Math.min(1, dt / 0.01);
     this.hipRate = (this.hipRate ?? 0) + (turn(p.thigh - p.torso, old.thigh - old.torso) - (this.hipRate ?? 0)) * Math.min(1, dt / 0.01);
     this.straight = this.upright = this.fold = 0; this.leanTarget = p.lean; this.crouch = clamp((p.shin - p.thigh - 0.14) / 1.4 + 0.1, 0, 1);
-    const g = 9.81, M = this.totalMass, S = K.strength;
+    const g = 9.81, M = this.totalMass, S = K.strength * this.strength;
     let ankle = 0;
     if (planted) {
       const ax = this.legs[0].shin.toWorld(0, this.legs[0].shin.lo).x, foot = this.legs[0].foot;
       this.load += (footLoad - this.load) * Math.min(1, dt / K.sense);
-      ankle = (M * g + K.carry * (this.load - M * g)) * (com.x - ax) + K.ap * (phi - this.leanTarget) + K.ad * rate - K.heel * dip; // pedals dropping in front: weight on the heels
+      ankle = (M * g + K.carry * (this.load - M * g)) * (com.x - ax) + K.ap * this.tone * (phi - this.leanTarget) + K.ad * this.tone * rate - K.heel * this.tone * dip; // pedals dropping in front: weight on the heels
       const F = Math.max(200, this.load);
       ankle = clamp(ankle, 0.6 * F * (foot.back - ANKLE_X), 0.9 * F * (foot.front - ANKLE_X)) / 2;
     }

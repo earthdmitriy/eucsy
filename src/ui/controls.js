@@ -6,7 +6,7 @@ const KEYS = {
   ControlLeft: 'careful', ControlRight: 'careful',
   ArrowDown: 'crouch', KeyS: 'crouch', KeyC: 'crouch', ArrowUp: 'extend', KeyW: 'extend', Space: 'extend',
 };
-const ACTIONS = { KeyR: 'restart', KeyN: 'newseed', KeyC: 'continue', KeyP: 'pause', Escape: 'pause', KeyT: 'slow', KeyF: 'forces', KeyG: 'data' };
+const ACTIONS = { KeyR: 'restart', KeyN: 'newseed', KeyC: 'continue', KeyP: 'pause', Escape: 'pause', KeyT: 'slow', KeyF: 'forces', KeyG: 'data', KeyV: 'look' };
 const QUIET = new Set(['hard', 'careful']); // modifiers alone do not start the ride
 
 /** Keyboard, mouse, touch and the tilt of a phone. onRide fires when a riding control is used, onAction for commands. */
@@ -56,7 +56,7 @@ export function bindControls({ scene, onRide, onAction, onTilt }) {
   const tilted = ({ stand, rider }) => {
     if (held.has('extend') && !jumping) tilt.jump();
     jumping = held.has('extend');
-    const p = tilt.read(rider.crouch), push = on('fwd') - on('back');
+    const p = tilt.read(rider.crouch, stand.y), push = on('fwd') - on('back');
     if (push) p.x = push * 0.35;
     if (on('crouch') && !tilt.hop.phase) p.y = -0.34;
     return { x: stand.x + p.x, y: stand.y + p.y };

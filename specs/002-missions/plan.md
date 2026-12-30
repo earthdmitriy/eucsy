@@ -2,7 +2,7 @@
 
 **Spec**: [spec.md](./spec.md)
 
-- `src/game/missions.js`: chapters, texts and conditions as data; `missionConfig()` turns one into a full setup; `MissionRun` watches an attempt.
+- `src/game/missions.js`: conditions as data, with the wheel each mission brings; the texts are in `src/ui/locales/`; `missionConfig()` turns one into a full setup; `MissionRun` watches an attempt.
 - `src/game/progress.js`: what is done, best times, tries. The storage is passed in, so tests need no browser.
 - `src/sim/presets.js`: the ready-made wheels, moved out of the UI because missions need them.
 - `src/ui/scenery.js`: sky, places and weather. `src/ui/story.js`: mission list and cards. `src/ui/main.js`: free ride and mission modes.
@@ -12,8 +12,10 @@
 
 ## Changing a mission
 
-Any change to its terrain, wheel or skill, or to the physics, can make a road impossible. `tests/missions.test.js` rides them all.
+Any change to its terrain, wheel or skill, or to the physics, can make a road impossible. `tests/missions-<id>.test.js` rides each random road, `tests/missions-special.test.js` the laid-out ones.
 If one fails, raise its `road` number until all of them come out right.
+
+This will be needed when the keys move the pointer, step 5 of the [plan of 003](../003-analog-controls/plan.md): the requirements here stay, the roads may change.
 
 ## Levels
 

@@ -219,7 +219,7 @@ export class Terrain {
       Y.splice(k, 0, Y[k - 1] + (Y[k] - Y[k - 1]) * (x - X[k - 1]) / (X[k] - X[k - 1]));
       X.splice(k, 0, x);
     }
-    return { X, Y, items, patches, overhead: this.#overhead(i, x0, x1, base) };
+    return { X, Y, items, patches, overhead: this.#overhead(i, x0, x1, base), over };
   }
 
   /** Snow or grass on the ground, or a puddle in a shallow basin, on whatever is underneath. */
@@ -279,6 +279,9 @@ export class Terrain {
     }
     return 0;
   }
+
+  /** The lie of the land at x: hills and the level of the street, without obstacles, holes and stones. For drawing what is beside the road. */
+  lie(x) { return this.chunk(Math.floor(x / CHUNK)).over(x); }
 
   /** Snow or water over the ground at x: { cover, top } with the height of its surface, or null. */
   coverAt(x) {

@@ -1,5 +1,8 @@
+import { distance, FLAT, inPlane, lens, onScreen } from './deep/camera.js';
+import { Deep } from './deep/deep.js';
 import { t } from './i18n.js';
 import { Scenery } from './scenery.js';
+import { currentRider } from '../sim/presets.js';
 
 const C = {
   post: '#53646f',
@@ -9,12 +12,24 @@ const C = {
   shoe: '#20262b', helmet: '#f6f4ec', force: '#0b7a75', com: '#111',
 };
 
+/** What the riders wear. far: the arm and leg on the other side. full: a helmet with a visor, and plates over the suit; '' is the player's own rider. */
+const BOB = { skin: C.skin, skinFar: C.skinFar, trousers: C.trousers, trousersFar: C.trousersFar, shirt: C.shirt, shirtFar: C.shirtFar, shoe: C.shoe, helmet: C.helmet };
+const CLOTHES = {
+  bob: BOB,
+  max: { ...BOB, shirt: '#2b3037', shirtFar: C.skinFar, sleeve: C.skin, trousers: '#5c634c', trousersFar: '#434938', helmet: '#1b1e22' },
+  boris: { ...BOB, shirt: '#2f7f86', shirtFar: '#205a60', trousers: '#a58e67', trousersFar: '#7d6b4c', helmet: '#d8452e' },
+  lena: { ...BOB, shirt: '#e2574c', shirtFar: '#a83c34', trousers: '#2a3042', trousersFar: '#1d2230', shoe: '#e9e4da', hair: '#5a3420' },
+  '': { ...BOB, full: true, skin: '#24292e', skinFar: '#191d21', shirt: '#343b42', shirtFar: '#24292e', trousers: '#343b42', trousersFar: '#24292e', shoe: '#1b1f23', helmet: '#e8eae8', plate: '#77828b', flash: '#c3d034' },
+};
+
 const MOUSE = { x: 0.36, y: 0.74, far: 1.25 }; // with the mouse: where the anchor stays, as a share of the screen, and how much further off the camera is
 
-/** Draws the scene with circles, capsules and polygons. World metres in, y up. */
+/** Draws the scene with circles, capsules and polygons, or hands it to the deep picture and draws only the marks on top. World metres in, y up. */
 export class Renderer {
-  constructor(canvas) {
-    this.canvas = canvas; this.g = canvas.getContext('2d');
+  /** under: a canvas below this one for the deep picture. */
+  constructor(canvas, under = null) {
+    this.canvas = canvas; this.under = under; this.g = canvas.getContext('2d'); this.deepOn = false; this.deep = undefined; this.lens = FLAT; this.roll = this.turn = 0; // roll: how far the picture is to be turned against the phone, rad; turn: how far it is
+    // deepOn: the player wants depth; deep: undefined before the first try, null if the browser cannot
     this.floor = null; this.mid = 0.55; // floor: top of what covers the bottom of the screen, px; mid: height of the middle of the view, as a share of the screen
     this.mouse = null; this.mix = 0; // the mouse, and how far the camera has gone over to it, 0..1
     this.cx = 0; this.cy = 0.9; this.zoom = 1; this.forces = false; this.goal = null; this.scenery = new Scenery();
@@ -34,7 +49,16 @@ export class Renderer {
 
   snap(sim) { this.cx = sim.wheel.x; this.cy = sim.wheel.y + 0.6; }
 
-  draw(sim, dt) {
+  /** Can this ride be shown in depth right now? Starts to make what is needed for it. */
+  #deepReady(sim) {
+    if (!this.deepOn || !this.under) return false;
+    if (this.deep === undefined) this.deep = Deep.on(this.under);
+    if (this.deep?.lost) this.deep = null;
+    return !!this.deep && this.deep.prepare(sim);
+  }
+
+  /** moving: s that the ride went on since the last picture, 0 in a pause. */
+  draw(sim, dt, moving = dt) {
     this.resize();
     const { g, w, h } = this;
     const v = sim.fallen ? 0 : sim.speed;
@@ -45,20 +69,35 @@ export class Renderer {
     const m = this.mix * this.mix * (3 - 2 * this.mix), blend = (a, b) => a + (b - a) * m;
     const scale = this.scale = Math.min(w / 7, h / 3.6) * this.zoom / blend(1 + Math.min(0.5, Math.abs(v) * 0.022), MOUSE.far);
     // The ground under the wheel stays above a panel at the bottom.
-    const floor = this.floor ?? h, to = Math.max(0.2, Math.min(0.55, (floor - 45 - 0.62 * scale) / h));
+    const floor = this.floor ?? h, low = this.deepOn && this.deep && h > w ? 0.7 : 0.55; // on an upright phone the road goes further down: below it there is nothing to see in the deep picture
+    const to = Math.max(0.2, Math.min(low, (floor - 45 - 0.62 * scale) / h));
     this.mid += (to - this.mid) * Math.min(1, dt * 6);
     // The wheel is an anchor; the camera leads it a little and smooths the height.
     this.lead = (this.lead ?? 0) + (v * 0.07 - (this.lead ?? 0)) * Math.min(1, dt * 2);
     this.cx = sim.fallen ? this.cx + (follow.x - this.cx) * Math.min(1, dt * 4) : follow.x + this.lead;
     this.cy += ((sim.fallen ? follow.y + 0.4 : follow.y + 0.62) - this.cy) * Math.min(1, dt * 6);
 
-    const own = { x: this.cx, y: this.cy }; // where the camera of the keys is
+    const own = { x: this.cx, y: this.cy }, deep = this.#deepReady(sim), S = this.lens = deep ? lens(distance(w, h, scale)) : FLAT; // own: where the camera of the keys is
     if (m > 0) {
       const at = { x: sim.wheel.x, y: sim.groundAt() }; // the anchor
-      this.cx = blend(this.cx, at.x + (0.44 - MOUSE.x) * w / scale);
-      this.cy = blend(this.cy, at.y + (Math.min(MOUSE.y, (floor - 45) / h) - this.mid) * h / scale);
+      const off = inPlane(S, (MOUSE.x - 0.44) * w / scale, (this.mid - Math.min(MOUSE.y, (floor - 45) / h)) * h / scale);
+      this.cx = blend(this.cx, at.x - off.x); this.cy = blend(this.cy, at.y - off.y);
     }
-    this.at = { x: w * 0.44 + (sim.wheel.x - this.cx) * scale, y: h * this.mid - (sim.groundAt() - this.cy) * scale };
+    const anchor = onScreen(S, sim.wheel.x - this.cx, sim.groundAt() - this.cy);
+    this.at = { x: w * 0.44 + anchor.x * scale, y: h * this.mid - anchor.y * scale }; this.base = { x: sim.wheel.x - this.cx, y: sim.groundAt() - this.cy }; // the anchor on the screen, and from the place that the camera looks at
+    if (this.under) this.under.hidden = !deep; this.turn = deep && Math.abs(this.roll) > 0.002 ? this.roll : 0;
+    if (deep) {
+      this.deep.draw(sim, { w, h, scale, cx: this.cx, cy: this.cy, left: 0.44, mid: this.mid, lens: S, turn: this.turn, at: this.at }, moving, dt, this.goal, t);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      { const more = this.turn ? Math.hypot(w, h) - Math.min(w, h) : 0; this.#straight(); g.translate(-more / 2, -more / 2); this.scenery.falling(g, w + more, h + more, sim.t, this.cx, sim.cfg.scene, this.at.y + more / 2); } // so much more that the corners are filled when it is turned
+      // The forces are drawn in metres. Around the rider the plane of the ride is as good as only slanted
+      this.#straight(); const O = this.#put(0, 0.9), a = this.#put(0.5, 0.9), b = this.#put(-0.5, 0.9), u = this.#put(0, 1.4), v = this.#put(0, 0.4), X = sim.wheel.x, Y = sim.groundAt() + 0.9, m = [a.x - b.x, a.y - b.y, u.x - v.x, u.y - v.y];
+      g.transform(...m, O.x - m[0] * X - m[2] * Y, O.y - m[1] * X - m[3] * Y); g.lineCap = g.lineJoin = 'round';
+      if (this.forces) this.#overlay(sim);
+      if (this.steered && sim.input.chest && !sim.fallen) this.#aim(sim);
+      if (!sim.fallen) { this.cx = own.x; this.cy = own.y; }
+      return;
+    }
     g.setTransform(this.d, 0, 0, this.d, 0, 0);
     const { scene } = sim.cfg;
     this.scenery.back(g, w, h, this.cx, scene, sim.cfg.terrain.snow);
@@ -84,21 +123,29 @@ export class Renderer {
     if (!sim.fallen) { this.cx = own.x; this.cy = own.y; }
   }
 
+  /** From here on it is drawn in points of the screen, turned around the wheel as the picture is. */
+  #straight() { const { g, d, at, turn } = this; g.setTransform(d, 0, 0, d, 0, 0); if (turn) { g.translate(at.x, at.y); g.rotate(-turn); g.translate(-at.x, -at.y); } }
+
   /** A point of the screen in metres from the anchor. */
-  fromAnchor(x, y) { return { x: (x - this.at.x) / this.scale, y: (this.at.y - y) / this.scale }; }
+  fromAnchor(X, Y) { const { scale, base, w, h, at } = this, s = Math.sin(this.turn), c = Math.cos(this.turn), x = at.x + c * (X - at.x) - s * (Y - at.y), y = at.y + s * (X - at.x) + c * (Y - at.y), p = inPlane(this.lens, (x - w * 0.44) / scale, (h * this.mid - y) / scale); return { x: p.x - base.x, y: p.y - base.y }; }
+
+  /** And back: metres from the anchor to a point of the screen. */
+  #put(x, y) { const { base, scale, w, h } = this, q = onScreen(this.lens, base.x + x, base.y + y); return { x: w * 0.44 + q.x * scale, y: h * this.mid - q.y * scale }; }
 
   /** While the mouse is held or the phone steers: the anchor on the ground, where his chest can go, the line to the pointer, and a ring on the chest that follows it. */
   #aim(sim) {
-    const { g, at, scale } = this, P = { x: at.x + sim.input.chest.x * scale, y: at.y - sim.input.chest.y * scale };
-    const H = sim.rider.held, x = this.w * 0.44 + (H.x - this.cx) * scale, y = this.h * this.mid - (H.y - this.cy) * scale;
-    g.setTransform(this.d, 0, 0, this.d, 0, 0);
+    const { g, at, scale } = this, put = (a, b) => this.#put(a, b);
+    const P = put(sim.input.chest.x, sim.input.chest.y), H = sim.rider.held, { x, y } = put(H.x - sim.wheel.x, H.y - sim.groundAt());
+    this.#straight();
     const both = (draw, width) => { for (const [color, more] of [['#fff', 1.5], [C.force, 0]]) { g.strokeStyle = color; g.lineWidth = width + more; g.beginPath(); draw(); g.stroke(); } };
-    // Where his chest can go.
-    g.beginPath(); sim.zone().forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](at.x + p.x * scale, at.y - p.y * scale)); g.closePath();
-    g.globalAlpha = 0.1; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 0.28; g.strokeStyle = C.force; g.lineWidth = 1; g.stroke();
+    // Where his chest can go. Red: nothing would hold him there. Amber: he is afraid to go there. The rest is safe.
+    const zones = sim.zones(), area = (points) => { g.beginPath(); points.forEach((p, i) => { const q = put(p.x, p.y); g[i ? 'lineTo' : 'moveTo'](q.x, q.y); }); g.closePath(); };
+    const tint = (list, color) => list.forEach((o) => { area(o); g.globalAlpha = 0.24; g.fillStyle = color; g.fill(); });
+    area(zones.reach); g.globalAlpha = 0.07; g.fillStyle = '#fff'; g.fill(); tint(zones.loose, '#d2453a'); tint(zones.feared, '#f0a020');
+    g.strokeStyle = C.force; g.lineWidth = 1; g.globalAlpha = 0.28; area(zones.reach); g.stroke(); area(zones.safe); g.stroke();
     // Balance: from the standing chest straight down. On this line he neither gains nor loses speed.
-    const sx = at.x + sim.stand.x * scale, sy = at.y - sim.stand.y * scale;
-    g.globalAlpha = 0.18; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy + sim.tuck * scale); g.stroke();
+    const top = put(sim.stand.x, sim.stand.y), end = put(sim.stand.x, sim.stand.y - sim.tuck);
+    g.globalAlpha = 0.18; g.beginPath(); g.moveTo(top.x, top.y); g.lineTo(end.x, end.y); g.stroke();
     g.globalAlpha = 0.16; g.setLineDash([6, 8]); both(() => { g.moveTo(at.x, at.y); g.lineTo(P.x, P.y); }, 1.5); g.setLineDash([]);
     g.globalAlpha = 0.28; both(() => g.arc(P.x, P.y, 9, 0, 7), 2); both(() => g.arc(x, y, 0.07 * scale, 0, 7), 2);
     both(() => { g.moveTo(at.x - 9, at.y + 14); g.lineTo(at.x, at.y + 2); g.lineTo(at.x + 9, at.y + 14); g.closePath(); }, 2);
@@ -282,24 +329,25 @@ export class Renderer {
   }
 
   #leg(l, near) {
-    const { g } = this, off = near ? 0 : 0.03, t = near ? C.trousers : C.trousersFar;
-    const f = l.foot;
+    const { g } = this, off = near ? 0 : 0.03, t = near ? this.wears.trousers : this.wears.trousersFar;
+    const f = l.foot, k = this.thick;
     g.save(); g.translate(f.x + off, f.y); g.rotate(f.a);
-    g.fillStyle = C.shoe; g.beginPath(); g.roundRect(f.heel - 0.01, -0.035, f.toe - f.heel + 0.02, 0.06, 0.025); g.fill();
+    g.fillStyle = this.wears.shoe; g.beginPath(); g.roundRect(f.heel - 0.01, -0.035, f.toe - f.heel + 0.02, 0.06, 0.025); g.fill();
     g.beginPath(); g.roundRect(f.heel - 0.005, -0.01, 0.12, 0.085, 0.03); g.fill(); g.restore();
-    this.#limb(l.shin, 0.095, t, off);
-    this.#limb(l.thigh, 0.135, t, off);
+    this.#limb(l.shin, 0.095 * k.shin, t, off);
+    this.#limb(l.thigh, 0.135 * k.thigh, t, off);
   }
 
   #arm(a, near) {
     const off = near ? 0 : 0.025;
-    this.#limb(a.upper, 0.08, near ? C.shirt : C.shirtFar, off);
-    const { z } = this.#limb(a.fore, 0.06, near ? C.skin : C.skinFar, off);
-    this.#disc(z, 0.045, near ? C.skin : C.skinFar);
+    this.#limb(a.upper, 0.08 * this.thick.upperArm, near ? this.wears.sleeve ?? this.wears.shirt : this.wears.shirtFar, off);
+    const { z } = this.#limb(a.fore, 0.06 * this.thick.forearm, near ? this.wears.skin : this.wears.skinFar, off);
+    this.#disc(z, 0.045, near ? this.wears.skin : this.wears.skinFar);
   }
 
   #ride(sim) {
     const { g } = this, { wheel: W, chassis: B, rider: R, suspension: S, cfg } = sim, E = cfg.euc, r = cfg.wheel.radius;
+    this.wears = CLOTHES[currentRider(cfg)]; this.thick = R.figure.deep; // his limbs are as thick as his body asks for
     this.#arm(R.arms[0], false);
     this.#leg(R.legs[0], false);
 
@@ -353,12 +401,34 @@ export class Renderer {
     this.#leg(R.legs[1], true);
     g.globalAlpha = 1;
     const torso = R.torso, h = R.head;
-    this.#line(C.skin, 0.08, h.toWorld(0, h.lo), h.toWorld(0, 0));
-    this.#line(C.shirt, 0.2, torso.toWorld(0, torso.lo), torso.toWorld(0, torso.hi - 0.1));
+    this.#line(this.wears.skin, 0.08, h.toWorld(0, h.lo), h.toWorld(0, 0));
+    const { fat } = R.figure, broad = 0.2 * (1 + (this.thick.torso - 1) * (fat > 0.1 ? 0.35 : 1)); // fat sits in front, muscle all around
+    this.#line(this.wears.shirt, broad, torso.toWorld(0, torso.lo), torso.toWorld(0, torso.hi - 0.1));
+    if (fat > 0.1) this.#line(this.wears.shirt, broad * (0.9 + 0.25 * Math.min(1.2, fat)), torso.toWorld(0.075 * Math.min(1.4, fat), torso.lo + 0.13), torso.toWorld(0.05 * Math.min(1.4, fat), torso.lo + 0.24));
     const face = h.toWorld(0.01, h.hi - 0.11), hat = h.toWorld(-0.008, h.hi - 0.085);
-    this.#disc(face, 0.098, C.skin);
-    g.fillStyle = C.helmet; g.beginPath(); g.arc(hat.x, hat.y, 0.117, h.a - 0.15, h.a + Math.PI + 0.35); g.closePath(); g.fill();
+    if (this.wears.full) { this.#gear(R, broad, face, h); return; }
+    if (this.wears.hair) this.#line(this.wears.hair, 0.045, h.toWorld(-0.1, h.hi - 0.12), h.toWorld(-0.15, h.hi - 0.16), h.toWorld(-0.155, h.hi - 0.26));
+    this.#disc(face, 0.098, this.wears.skin);
+    g.fillStyle = this.wears.helmet; g.beginPath(); g.arc(hat.x, hat.y, 0.117, h.a - 0.15, h.a + Math.PI + 0.35); g.closePath(); g.fill();
     this.#arm(R.arms[1], true);
+  }
+
+  /** The rest of the player's own rider: plates on back, shoulder, elbow, knee and shin, a full-face helmet and the near arm. */
+  #gear(R, broad, face, h) {
+    const { g, wears: K, thick } = this, T = R.torso, { shin, thigh } = R.legs[1], arm = R.arms[1], back = -broad * 0.42;
+    this.#line(K.plate, 0.05, T.toWorld(back, T.lo + 0.08), T.toWorld(back, T.hi - 0.12));
+    this.#line(K.plate, 0.035, shin.toWorld(0.045 * thick.shin, shin.lo + 0.14), shin.toWorld(0.05 * thick.shin, shin.hi - 0.06));
+    this.#disc(thigh.toWorld(0.035, thigh.lo + 0.01), 0.062 * thick.thigh, K.plate);
+    this.#line(K.flash, 0.012, thigh.toWorld(0, thigh.lo + 0.09), thigh.toWorld(0, thigh.hi - 0.06));
+    this.#line(K.shoe, 0.105 * thick.shin, shin.toWorld(0, shin.lo + 0.03), shin.toWorld(0, shin.lo + 0.2));
+    g.save(); g.translate(face.x, face.y); g.rotate(h.a);
+    g.fillStyle = K.helmet; g.beginPath(); g.ellipse(-0.006, 0.022, 0.138, 0.13, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(0.045, -0.055, 0.1, 0.06, 0, 0, 7); g.fill();
+    g.fillStyle = '#11161b'; g.beginPath(); g.roundRect(0.035, -0.016, 0.098, 0.066, 0.015); g.fill();
+    g.strokeStyle = K.flash; g.lineWidth = 0.014; g.beginPath(); g.ellipse(-0.006, 0.022, 0.13, 0.122, 0, 1, 3.3); g.stroke(); g.restore();
+    this.#arm(arm, true);
+    this.#disc(arm.upper.toWorld(0, arm.upper.lo - 0.01), 0.068 * thick.upperArm, K.plate); this.#disc(arm.fore.toWorld(-0.012, arm.fore.lo), 0.045 * thick.forearm, K.plate);
+    this.#line(K.flash, 0.012, arm.upper.toWorld(0, arm.upper.lo - 0.09), arm.upper.toWorld(0, arm.upper.hi + 0.05));
   }
 
   /**

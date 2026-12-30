@@ -49,6 +49,13 @@ export class Scenery {
         g.fillStyle = beam; g.beginPath(); g.moveTo(lamp.x, lamp.y); g.lineTo(lamp.x + L, lamp.y - L * 0.13); g.lineTo(lamp.x + L, lamp.y + L * 0.3); g.fill(); g.restore();
       }
     }
+    this.falling(g, w, h, t, cx, scene, ground);
+    if (scene.weather === 'fog') { g.fillStyle = 'rgba(206,214,216,.26)'; g.fillRect(0, 0, w, h); }
+  }
+
+  /** Rain and snow in the air. */
+  falling(g, w, h, t, cx, scene, ground) {
+    if (scene.weather !== 'rain' && scene.weather !== 'snowfall') return;
     g.save(); g.beginPath(); g.rect(0, 0, w, ground + 8); g.clip(); // nothing falls below the road
     const wrap = (v, m) => ((v % m) + m) % m;
     if (scene.weather === 'rain') {
@@ -67,7 +74,6 @@ export class Scenery {
       g.fill();
     }
     g.restore();
-    if (scene.weather === 'fog') { g.fillStyle = 'rgba(206,214,216,.26)'; g.fillRect(0, 0, w, h); }
   }
 
   #veil(a) {

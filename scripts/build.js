@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const order = [], seen = new Set();
+const order = [], seen = new Set(), given = new Map(); // given: the names that each module exports
 
 function visit(file) {
   if (seen.has(file)) return;
@@ -18,16 +18,19 @@ function visit(file) {
   src = src.replace(/^import \{([^}]+)\} from '([^']+)';$/gm, (_, names, from) => {
     const dep = resolve(dirname(file), from);
     visit(dep);
+    for (const name of names.split(',')) if (!given.get(dep).includes(name.trim())) throw new Error(`${file} imports ${name.trim()}, which ${from} does not export in a way that this script understands`);
     return `const {${names}} = M[${id(dep)}];`;
   });
   const names = [];
   src = src.replace(/^export (const|class|function) (\w+)/gm, (_, kind, name) => { names.push(name); return `${kind} ${name}`; });
   if (/^(import|export)\b/m.test(src)) throw new Error(`Unsupported import/export in ${file}`);
+  given.set(file, names);
   order.push(`M[${id(file)}] = (() => {\n${src}\nreturn { ${names.join(', ')} };\n})();`);
 }
 visit(join(root, 'src/ui/main.js'));
 
 const js = `'use strict';\nconst M = {};\n${order.join('\n')}`.replaceAll('</script', '<\\/script');
+new Function(js); // stops here if the packed code cannot be read
 const html = readFileSync(join(root, 'index.html'), 'utf8')
   .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>\n${readFileSync(join(root, 'src/ui/style.css'), 'utf8')}</style>`)
   .replace(/<script type="module"[^>]*><\/script>/, () => `<script>\n${js}\n</script>`);

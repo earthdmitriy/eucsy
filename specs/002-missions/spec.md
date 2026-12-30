@@ -21,7 +21,7 @@ The player reads a short text, rides a given road on a given wheel to the finish
 
 ### User Story 2 - Come back later (Priority: P1)
 
-**Given** finished missions, **When** the page is closed and opened again, **Then** the story goes on where it stopped.
+**Given** finished missions, **When** the page is closed and opened again, **Then** the story goes on where it stopped. An address that names an open mission leads to that mission.
 
 ### User Story 3 - Choose the scenery (Priority: P2)
 

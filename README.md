@@ -19,15 +19,18 @@ A 2D physics-based electric unicycle simulator that runs in the browser.
 | R / N | Restart / new terrain |
 | C | Continue after a fall, if he kept his feet |
 | P / T / F / G | Pause / slow motion / forces / charts and data |
+| V | 3D or flat picture |
 | Mouse wheel | Zoom |
 
-**On a phone**, use the buttons, or press **Ride by tilting**: right side down to go, left side down to brake, top edge away from you to
-crouch, a shake or a quick jerk back to jump. Hold the phone flat or upright as you like and press **Set neutral**: that pitch is standing
+**On a phone**, use the buttons, or press **Ride by tilting**: turn it like a steering wheel, right side down to lean forward, left side down to brake, top edge away from you to
+crouch. Moving the phone up and down moves his body too: dip it and lift it to jump. Hold the phone flat or upright as you like and press **Set neutral**: that pitch is standing
 from then on. Phones give their motion sensors only to pages opened over https, so use the link above, not the local server.
 
 The rider swings his arms on his own when balance is at risk. He also brakes for obstacles, or hops them, depending on his
 experience and awareness (Setup, Rider). While → is held he stands upright instead. Shift overrides him.
 With the mouse held he only takes back a lean forward: ducking and jumping are up to you. Let go and he straightens up smoothly and holds the speed.
+
+**Riders:** pick Bob, Max, Boris or Lena beside the wheel, or choose your own and set height, weight, muscle and build. Your own rider wears full motorcycle gear. The body changes the ride: how high he jumps, how he climbs, how he lands.
 
 The main ground can be asphalt, gravel, a forest trail, a meadow, bare rock or a beach, with patches of other ground on it.
 The road can have kerbs, potholes, low signs and branches, dirt, sand, ice, snow, tall grass and puddles, also on top of each other
@@ -59,7 +62,7 @@ Settings → Pages and set the source to that branch, folder `/ (root)`. The sit
 at https://earthdmitriy.github.io/eucsy/.
 
 Requirements and design use [Spec Kit](https://github.com/github/spec-kit) and live in
-[`specs/001-euc-simulator`](specs/001-euc-simulator/spec.md) and [`specs/002-missions`](specs/002-missions/spec.md). Simplifications and findings are in `research.md` there.
+[`specs/001-euc-simulator`](specs/001-euc-simulator/spec.md), [`specs/002-missions`](specs/002-missions/spec.md) and [`specs/003-analog-controls`](specs/003-analog-controls/spec.md). Simplifications and findings are in `research.md` there.
 All physical parameters are in `src/sim/config.js`.
 
 **Physics:** [the wheel](physics_euc.md) and [the rider](physics_rider.md): what is simulated, how it affects the ride, and what a 2D side view cannot show.

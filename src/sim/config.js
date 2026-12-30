@@ -69,6 +69,8 @@ export function wadeForce(surface, cover, depth, v, viscosity = 1, wide = 1) {
 export const SUSPENSIONS = { rigid: 1, linear: 1, trailing: 1, leading: 1, fourbar: 1 };
 
 /** Where and when the ride takes place. Only rain changes the physics; lying snow and puddles are terrain settings. */
+/** Build of the rider, see figure.js. */
+export const SEXES = { man: 1, woman: 1 };
 export const PLACES = { hills: 1, park: 1, suburb: 1, city: 1, works: 1, mountains: 1, forest: 1 };
 export const WEATHERS = { clear: 1, clouds: 1, rain: 1, snowfall: 1, fog: 1 };
 export const TIMES = { day: 1, sunset: 1, night: 1 };
@@ -89,7 +91,7 @@ export function defaults() {
     pid: { kp: 3500, ki: 1500, kd: 110 },
     sensor: { type: 'motor', settle: 4 },
     air: { drag: 1 }, // shape factor of rider and shell; the area follows from build and posture
-    rider: { mass: 75, height: 1.78, kneeBend: 0.125, maxLean: 0.28, hardLean: 0.48, holdSpeed: true, experience: 0.5, awareness: 20, armSpeed: 16, armTorque: 55 },
+    rider: { mass: 75, height: 1.78, muscle: 0.35, sex: 'man', own: false, kneeBend: 0.125, maxLean: 0.28, hardLean: 0.48, holdSpeed: true, experience: 0.5, awareness: 20, armSpeed: 16, armTorque: 55 },
   };
 }
 

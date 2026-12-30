@@ -1,4 +1,4 @@
-import { applyPreset, currentPreset, get, PRESETS, set } from '../sim/presets.js';
+import { applyPreset, applyRider, currentPreset, currentRider, get, PRESETS, RIDERS, set } from '../sim/presets.js';
 import { t } from './i18n.js';
 import { GROUPS } from './settings.js';
 
@@ -6,15 +6,26 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 
 export const randomSeed = () => Math.random().toString(36).slice(2, 8);
 
-/** Builds the setup form. onChange(item, value) fires for every edit, onPreset() after a ready-made wheel is chosen. */
+/** Builds the setup form. onChange(item, value) fires for every edit, onPreset() after a ready-made wheel or rider is chosen. */
 export function buildPanel(root, cfg, onChange, onPreset) {
   const open = new Set([...root.querySelectorAll('details')].flatMap((d, i) => (d.open ? [i] : []))); // survive a rebuild
   root.replaceChildren();
   let n = 0, gi = 0;
   const pick = el('select', { id: 'preset', onchange: () => { if (pick.value) { applyPreset(cfg, pick.value); onPreset(); } } },
     el('option', { value: '', textContent: t('panel.custom') }), ...Object.keys(PRESETS).map((k) => el('option', { value: k, textContent: t(`preset.${k}`) })));
-  pick.value = currentPreset(cfg);
+  const who = el('select', { id: 'rider', onchange: () => { if (who.value) applyRider(cfg, who.value); else set(cfg, 'rider.own', true); onPreset(); } },
+    el('option', { value: '', textContent: t('panel.own') }), ...Object.keys(RIDERS).map((k) => el('option', { value: k, textContent: t(`rider.${k}`) })));
+  const only = el('p', { className: 'note' });
+  // Which ready-made wheel and rider these settings are, and which wheels he is offered.
+  const show = () => {
+    pick.value = currentPreset(cfg); who.value = currentRider(cfg);
+    const his = RIDERS[who.value]?.wheels;
+    for (const o of pick.options) o.disabled = !!his && !!o.value && !his.includes(o.value);
+    only.textContent = his ? t(`only.${who.value}`) : ''; only.hidden = !his;
+  };
+  show();
   root.append(el('div', { className: 'field' }, el('label', { htmlFor: 'preset', textContent: t('panel.wheel') }), pick));
+  root.append(el('div', { className: 'field' }, el('label', { htmlFor: 'rider', textContent: t('panel.rider') }), who), only);
   for (const g of GROUPS) {
     const title = g.title ? t(g.title) : '';
     const box = g.title ? el('details', { open: open.has(gi++) }, el('summary', { textContent: title })) : root;
@@ -29,7 +40,7 @@ export function buildPanel(root, cfg, onChange, onPreset) {
     }
     for (const it of g.items) {
       const id = `f${n++}`, value = get(cfg, it.path), star = g.title && !it.live ? ' *' : '', label = t(it.label) + star;
-      const commit = (v) => { set(cfg, it.path, v); pick.value = currentPreset(cfg); onChange(it, v); };
+      const commit = (v) => { set(cfg, it.path, v); show(); onChange(it, v); };
       if (it.type === 'check') {
         const i = el('input', { type: 'checkbox', id, checked: value, onchange: () => commit(i.checked) });
         box.append(el('div', { className: 'check' }, i, el('label', { htmlFor: id, textContent: label })));

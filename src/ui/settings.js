@@ -1,7 +1,7 @@
 import { skillsOf } from '../sim/judgement.js';
 import { motorLimits } from '../sim/motor.js';
 import { get, set } from '../sim/presets.js';
-import { configure, defaults, derive, GROUNDS, PLACES, SURFACES, SUSPENSIONS, TIMES, TREADS, WEATHERS } from '../sim/config.js';
+import { configure, defaults, derive, GROUNDS, PLACES, SEXES, SURFACES, SUSPENSIONS, TIMES, TREADS, WEATHERS } from '../sim/config.js';
 import { t } from './i18n.js';
 
 /**
@@ -97,6 +97,8 @@ export const GROUPS = [
     range('rider.awareness', 'set.aware', 0, 60, 5, (v) => (v ? `${v} ${t('hud.m')}` : t('set.none')), true),
     range('rider.mass', 'set.rmass', 45, 120, 1, num('unit.kg')),
     range('rider.height', 'set.height', 1.5, 2, 0.01, num('unit.cm', 100)),
+    range('rider.muscle', 'set.muscle', 0, 1.6, 0.05, num('unit.pct', 62.5)),
+    { type: 'select', path: 'rider.sex', label: 'set.sex', options: SEXES, names: 'sex' },
     range('rider.kneeBend', 'set.knee', 0, 0.35, 0.01, num('unit.deg', 57.296), true),
     range('rider.maxLean', 'set.lean', 0.1, 0.45, 0.01, num('unit.deg', 57.296), true),
     check('rider.holdSpeed', 'set.hold'),
@@ -117,7 +119,7 @@ export const GROUPS = [
   ] },
 ];
 
-const ITEMS = GROUPS.flatMap((g) => g.items);
+const ITEMS = [...GROUPS.flatMap((g) => g.items), check('rider.own', '')]; // the last one is chosen by name, not by a box
 
 /** Settings that differ from the defaults, as a query string. The seed is always included. */
 export function toQuery(cfg) {

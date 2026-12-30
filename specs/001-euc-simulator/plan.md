@@ -14,11 +14,11 @@ between wheel and axle. The rider balances through joint torques only. Canvas 2D
 
 **Primary Dependencies**: None at runtime or for development
 
-**Storage**: None; the ride setup lives in the page address
+**Storage**: The ride setup lives in the page address. Mission progress, language and the seen help screen are kept in the browser's local storage
 
-**Testing**: `node --test`, headless scenario rides
+**Testing**: `node scripts/test.js`, headless scenario rides, one process per file and free core
 
-**Target Platform**: Current desktop browsers; Node 20+ for tests, dev server and build
+**Target Platform**: Current browsers on computers and phones; Node 20+ for tests, dev server and build
 
 **Project Type**: Client-side web app, no server
 
@@ -26,7 +26,7 @@ between wheel and axle. The rider balances through joint torques only. Canvas 2D
 
 **Constraints**: Works offline and from `file://`; deterministic
 
-**Scale/Scope**: One screen, about 15 modules
+**Scale/Scope**: One screen, about 30 modules
 
 ## Constitution Check
 
@@ -64,11 +64,11 @@ specs/001-euc-simulator/
 index.html
 src/
 ├── physics/    body.js, constraints.js, ground.js, world.js   (generic engine)
-├── sim/        config.js, random.js, terrain.js, suspension.js, motor.js, rider.js, runner.js, incident.js, judgement.js, presets.js, simulator.js
+├── sim/        config.js, presets.js, random.js, terrain.js, line.js, suspension.js, motor.js, imu.js, rider.js, runner.js, judgement.js, incident.js, simulator.js
 ├── game/       missions.js, progress.js   (see specs/002-missions)
-└── ui/         main.js, story.js, scenery.js, render.js, controls.js, panel.js, settings.js, style.css
-scripts/        serve.js, build.js, pid-noise.js
-tests/          *.test.js
+└── ui/         main.js, story.js, scenery.js, render.js, controls.js, analog.js (mouse), tilt.js (phone), panel.js, settings.js, i18n.js, locales/, style.css
+scripts/        serve.js, build.js, test.js, pages.js, pid-noise.js
+tests/          *.test.js, helpers.js, missions-ride.js
 dist/eucsy.html (built, one file)
 ```
 
